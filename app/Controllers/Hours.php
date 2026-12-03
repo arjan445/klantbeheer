@@ -97,7 +97,18 @@ class Hours extends BaseController
             $sites[$s['customer_id']][] = ['id' => (int) $s['id'], 'name' => $s['name'], 'addr' => Mileage::siteAddress($s)];
         }
 
-        return $this->page('hours/form', compact('entry', 'isNew', 'customers', 'sites'), $isNew ? 'Uren boeken' : 'Uren wijzigen');
+        $projects = [];
+        foreach (\App\Libraries\Projects::options() as $p) {
+            if (in_array($p['status'], ['afgesloten'], true) && (int) ($entry['project_id'] ?? 0) !== (int) $p['id']) {
+                continue;
+            }
+            $projects[$p['customer_id']][] = ['id' => (int) $p['id'], 'number' => $p['number'], 'title' => $p['title'], 'status' => $p['status']];
+        }
+        if ($isNew && ! isset($entry['project_id'])) {
+            $entry['project_id'] = (int) $this->request->getGet('project') ?: null;
+        }
+
+        return $this->page('hours/form', compact('entry', 'isNew', 'customers', 'sites', 'projects'), $isNew ? 'Uren boeken' : 'Uren wijzigen');
     }
 
     private function save(array $old, bool $isNew)
@@ -114,7 +125,11 @@ class Hours extends BaseController
             'description'   => mb_substr(trim((string) ($p['description'] ?? '')), 0, 500),
             'billable'      => empty($p['billable']) ? 0 : 1,
             'travel'        => empty($p['travel']) ? 0 : 1,
+            'project_id'    => (int) ($p['project_id'] ?? 0) ?: null,
         ];
+        if ($data['project_id'] && ! model(\App\Models\ProjectModel::class)->where('customer_id', $data['customer_id'])->find($data['project_id'])) {
+            $data['project_id'] = null; // hoort niet bij deze klant
+        }
 
         $errors = [];
         if (! model(CustomerModel::class)->find($data['customer_id'])) {

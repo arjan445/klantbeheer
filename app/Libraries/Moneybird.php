@@ -207,6 +207,27 @@ class Moneybird
         return $list;
     }
 
+    /**
+     * Inkoopfacturen of bonnetjes in een periode (documentdatum), één pagina.
+     *
+     * @param string $type purchase_invoices | receipts
+     * @param string $period bijv. "20250101..20261231"
+     * @return list<array>
+     */
+    public function purchaseDocuments(string $type, string $period, int $page = 1): array
+    {
+        if (! in_array($type, ['purchase_invoices', 'receipts'], true)) {
+            throw new RuntimeException('Onbekend soort inkoopdocument.');
+        }
+
+        return $this->request('GET', 'documents/' . $type, ['filter' => 'period:' . $period . ',state:all', 'page' => $page, 'per_page' => 100]);
+    }
+
+    public function purchaseUrl(string $type, string $id): string
+    {
+        return 'https://moneybird.com/' . rawurlencode($this->administrationId) . '/documents/' . ($type === 'receipt' ? 'receipts' : 'purchase_invoices') . '/' . rawurlencode($id);
+    }
+
     /** Uren aanmaken of bijwerken; geeft het Moneybird-id terug */
     public function saveTimeEntry(?string $id, array $entry): string
     {
@@ -291,7 +312,7 @@ class Moneybird
             throw new RuntimeException('Moneybird is niet ingesteld (moneybird.token en moneybird.administrationId in .env).');
         }
 
-        $url = 'https://moneybird.com/api/v2/' . rawurlencode($this->administrationId) . '/' . $path . '.json';
+        $url = rtrim((string) (env('moneybird.apiURL') ?: 'https://moneybird.com/api/v2'), '/') . '/' . rawurlencode($this->administrationId) . '/' . $path . '.json';
 
         $options = [
             'headers' => [

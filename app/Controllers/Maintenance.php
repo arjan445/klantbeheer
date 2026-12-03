@@ -22,6 +22,7 @@ class Maintenance extends BaseController
         'netwerk'     => ['klantbeheer:netwerk', 'UniFi en UISP ophalen', '*/5 * * * *', 'elke 5 minuten'],
         'herinnering' => ['klantbeheer:herinnering', 'Mail met abonnementen die gefactureerd moeten worden', '0 7 * * 1', 'maandag 07:00'],
         'wimood'      => ['klantbeheer:wimood', 'Wimood-producten en inkoopprijzen', '20 3 * * *', 'elke nacht 03:20'],
+        'inkoop'      => ['klantbeheer:inkoop', 'Inkoopfacturen en bonnetjes uit Moneybird', '15 * * * *', 'elk uur'],
     ];
 
     public function index()

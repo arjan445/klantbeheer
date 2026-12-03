@@ -69,6 +69,11 @@ class Customers extends BaseController
 
         $data['todos'] = model(\App\Models\TodoModel::class)->open((int) $id);
 
+        if (user_can('billing.view')) {
+            $data['projects'] = model(\App\Models\ProjectModel::class)->where('customer_id', $id)
+                ->orderBy("CASE WHEN status IN ('offerte','lopend','opgeleverd') THEN 0 ELSE 1 END", '', false)->orderBy('number', 'DESC')->findAll(20);
+        }
+
         if (user_can('hours.manage')) {
             $data['hours'] = model(\App\Models\TimeEntryModel::class)
                 ->select('time_entries.*, sites.name AS site_name')

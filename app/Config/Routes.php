@@ -112,6 +112,27 @@ $routes->group('producten', ['filter' => 'can:billing.view'], static function ($
 });
 
 // Offertes
+// Projecten en nacalculatie
+$routes->group('projecten', ['filter' => 'can:billing.view'], static function ($routes) {
+    $routes->get('/', [\App\Controllers\ProjectsController::class, 'index']);
+    $routes->match(['GET', 'POST'], 'nieuw', [\App\Controllers\ProjectsController::class, 'create'], ['filter' => 'can:billing.manage']);
+    $routes->post('instellingen', [\App\Controllers\ProjectsController::class, 'settings'], ['filter' => 'can:billing.manage']);
+    $routes->get('(:num)', [\App\Controllers\ProjectsController::class, 'show/$1']);
+    $routes->match(['GET', 'POST'], '(:num)/bewerken', [\App\Controllers\ProjectsController::class, 'edit/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/status', [\App\Controllers\ProjectsController::class, 'status/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/kosten', [\App\Controllers\ProjectsController::class, 'addCost/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/kosten/(:num)/verwijderen', [\App\Controllers\ProjectsController::class, 'deleteCost/$1/$2'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/inkoop/(:num)/los', [\App\Controllers\ProjectsController::class, 'unlink/$1/$2'], ['filter' => 'can:billing.manage']);
+});
+
+// Inkoop (eerste bron: Moneybird)
+$routes->group('inkoop', ['filter' => 'can:billing.view'], static function ($routes) {
+    $routes->get('/', [\App\Controllers\PurchasesController::class, 'index']);
+    $routes->post('ophalen', [\App\Controllers\PurchasesController::class, 'import'], ['filter' => 'can:billing.manage']);
+    $routes->post('koppelen', [\App\Controllers\PurchasesController::class, 'assign'], ['filter' => 'can:billing.manage']);
+    $routes->post('grootboeken', [\App\Controllers\PurchasesController::class, 'ledgers'], ['filter' => 'can:billing.manage']);
+});
+
 $routes->group('offertes', ['filter' => 'can:billing.view'], static function ($routes) {
     $routes->get('/', [Quotes::class, 'index']);
     $routes->match(['GET', 'POST'], 'nieuw', [Quotes::class, 'create'], ['filter' => 'can:billing.manage']);
