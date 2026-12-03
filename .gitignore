@@ -62,6 +62,9 @@ writable/uploads/*
 
 writable/debugbar/*
 
+# Bewaarde factuur-PDF's (klantgegevens, nooit in git)
+writable/invoices/
+
 php_errors.log
 
 #-------------------------

@@ -111,8 +111,25 @@ class Hours extends BaseController
         return $this->page('hours/form', compact('entry', 'isNew', 'customers', 'sites', 'projects'), $isNew ? 'Uren boeken' : 'Uren wijzigen');
     }
 
+    /** Uren op een definitieve factuur liggen vast */
+    private function lockedByInvoice(array $e): ?string
+    {
+        if (empty($e['invoice_id']) || ! \App\Libraries\Invoices::ready()) {
+            return null;
+        }
+        $inv = model(\App\Models\InvoiceModel::class)->find($e['invoice_id']);
+        if ($inv && $inv['status'] !== 'concept') {
+            return 'Deze uren staan op factuur ' . $inv['number'] . ' en kunnen niet meer gewijzigd of verwijderd worden.';
+        }
+
+        return null;
+    }
+
     private function save(array $old, bool $isNew)
     {
+        if (! $isNew && ($msg = $this->lockedByInvoice($old))) {
+            return redirect()->back()->with('error', $msg);
+        }
         $p    = $this->request->getPost();
         $time = static fn ($v) => preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', trim((string) $v)) ? trim((string) $v) : null;
         $data = [
@@ -182,6 +199,9 @@ class Hours extends BaseController
     public function delete($id)
     {
         $e = $this->findOr404(TimeEntryModel::class, $id);
+        if ($msg = $this->lockedByInvoice($e)) {
+            return $this->back($msg, 'error', site_url('uren/' . $id));
+        }
         $warn = '';
         if ($e['moneybird_id']) {
             try {

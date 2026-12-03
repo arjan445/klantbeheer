@@ -23,6 +23,7 @@ class Maintenance extends BaseController
         'herinnering' => ['klantbeheer:herinnering', 'Mail met abonnementen die gefactureerd moeten worden', '0 7 * * 1', 'maandag 07:00'],
         'wimood'      => ['klantbeheer:wimood', 'Wimood-producten en inkoopprijzen', '20 3 * * *', 'elke nacht 03:20'],
         'inkoop'      => ['klantbeheer:inkoop', 'Inkoopfacturen en bonnetjes uit Moneybird', '15 * * * *', 'elk uur'],
+        'facturen'    => ['klantbeheer:facturen', 'Betalingsherinneringen voor verlopen facturen', '40 9 * * *', 'dagelijks 09:40'],
     ];
 
     public function index()

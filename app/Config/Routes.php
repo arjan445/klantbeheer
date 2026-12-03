@@ -114,6 +114,29 @@ $routes->group('producten', ['filter' => 'can:billing.view'], static function ($
 
 // Offertes
 // Projecten en nacalculatie
+// Verkoopfacturen (eigen administratie)
+$routes->group('facturen', ['filter' => 'can:billing.view'], static function ($routes) {
+    $c = \App\Controllers\InvoicesController::class;
+    $m = ['filter' => 'can:billing.manage'];
+    $routes->get('/', [$c, 'index']);
+    $routes->match(['GET', 'POST'], 'nieuw', [$c, 'create'], $m);
+    $routes->get('uren', [$c, 'hours']);
+    $routes->post('uren', [$c, 'fromHours'], $m);
+    $routes->post('offerte/(:num)', [$c, 'fromQuote/$1'], $m);
+    $routes->match(['GET', 'POST'], 'instellingen', [$c, 'settings'], $m);
+    $routes->get('export', [$c, 'export']);
+    $routes->get('(:num)', [$c, 'show/$1']);
+    $routes->post('(:num)', [$c, 'save/$1'], $m);
+    $routes->get('(:num)/pdf', [$c, 'pdf/$1']);
+    $routes->post('(:num)/definitief', [$c, 'finalize/$1'], $m);
+    $routes->post('(:num)/verwijderen', [$c, 'delete/$1'], $m);
+    $routes->match(['GET', 'POST'], '(:num)/versturen', [$c, 'send/$1'], $m);
+    $routes->post('(:num)/betaling', [$c, 'payment/$1'], $m);
+    $routes->post('(:num)/betaling/(:num)/verwijderen', [$c, 'deletePayment/$1/$2'], $m);
+    $routes->post('(:num)/crediteren', [$c, 'credit/$1'], $m);
+    $routes->post('(:num)/oninbaar', [$c, 'uncollectible/$1'], $m);
+});
+
 $routes->group('projecten', ['filter' => 'can:billing.view'], static function ($routes) {
     $routes->get('/', [\App\Controllers\ProjectsController::class, 'index']);
     $routes->match(['GET', 'POST'], 'nieuw', [\App\Controllers\ProjectsController::class, 'create'], ['filter' => 'can:billing.manage']);

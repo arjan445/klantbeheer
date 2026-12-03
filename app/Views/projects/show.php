@@ -9,6 +9,7 @@
  * @var list<array> $costs    overige kosten
  * @var list<array> $freeQuotes offertes van de klant zonder project
  * @var list<array> $freeHours  uren van de klant zonder project
+ * @var array       $invoices   [rows, total] facturen van dit project
  */
 use App\Controllers\Quotes;
 use App\Libraries\Projects;
@@ -58,7 +59,7 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
 <?php // ---- Nacalculatie ---- ?>
 <div class="row g-3 mb-3 km-hide">
     <div class="col-6 col-lg-3"><div class="tile"><div class="tile-label">Opdracht</div><div class="tile-value"><?= euro($plan['revenue']) ?></div>
-        <div class="tile-sub"><?= match ($calc['basis']) { 'geaccepteerd' => count($calc['used']) . ' geaccepteerde offerte' . (count($calc['used']) === 1 ? '' : 's'), 'voorlopig' => 'voorlopig: nog niets geaccepteerd', default => 'nog geen offerte' } ?></div></div></div>
+        <div class="tile-sub"><?= match ($calc['basis']) { 'geaccepteerd' => count($calc['used']) . ' geaccepteerde offerte' . (count($calc['used']) === 1 ? '' : 's'), 'voorlopig' => 'voorlopig: nog niets geaccepteerd', default => 'nog geen offerte' } ?><?= abs($calc['invoiced'] ?? 0) > 0.004 ? '<br>gefactureerd ' . euro($calc['invoiced']) : '' ?></div></div></div>
     <div class="col-6 col-lg-3"><div class="tile"><div class="tile-label">Marge begroot</div><div class="tile-value"><?= euro($plan['margin']) ?></div><div class="tile-sub"><?= $pct($plan['revenue'], $plan['margin']) ?> van de opdracht</div></div></div>
     <div class="col-6 col-lg-3"><div class="tile <?= $real['margin'] < $plan['margin'] - 0.005 ? ($real['margin'] < 0 ? 'tile-bad' : 'tile-warnc') : 'tile-good' ?>"><div class="tile-label">Marge werkelijk</div><div class="tile-value"><?= euro($real['margin']) ?></div><div class="tile-sub"><?= $pct($real['revenue'], $real['margin']) ?> · <?= $diff($plan['margin'], $real['margin'], false) ?> t.o.v. begroot</div></div></div>
     <div class="col-6 col-lg-3"><div class="tile"><div class="tile-label">Uren</div><div class="tile-value"><?= $num($real['hours']) ?><span class="fs-6 text-muted"> / <?= $num($plan['hours']) ?></span></div>
@@ -72,7 +73,7 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
     <table class="table align-middle mb-0 nc-table">
         <thead><tr><th></th><th class="text-end">Begroot</th><th class="text-end">Werkelijk</th><th class="text-end">Verschil</th></tr></thead>
         <tbody>
-            <tr><th>Opbrengst</th><td class="text-end"><?= euro($plan['revenue']) ?></td><td class="text-end"><?= euro($real['revenue']) ?></td><td class="text-end"><?= $diff($plan['revenue'], $real['revenue'], false) ?></td></tr>
+            <tr><th>Opbrengst <span class="small text-muted fw-normal"><?= ($calc['revenueFrom'] ?? '') === 'factuur' ? '(werkelijk = gefactureerd)' : '' ?></span></th><td class="text-end"><?= euro($plan['revenue']) ?></td><td class="text-end"><?= euro($real['revenue']) ?></td><td class="text-end"><?= $diff($plan['revenue'], $real['revenue'], false) ?></td></tr>
             <tr><td>Materiaal</td><td class="text-end"><?= euro($plan['material']) ?></td><td class="text-end"><?= euro($real['material']) ?></td><td class="text-end"><?= $diff($plan['material'], $real['material'], true) ?></td></tr>
             <tr><td>Arbeid <span class="small text-muted">(<?= $num($plan['hours']) ?> → <?= $num($real['hours']) ?> uur)</span></td><td class="text-end"><?= euro($plan['laborCost']) ?></td><td class="text-end"><?= euro($real['laborCost']) ?></td><td class="text-end"><?= $diff($plan['laborCost'], $real['laborCost'], true) ?></td></tr>
             <tr><td>Overige kosten</td><td class="text-end"><?= euro($plan['other']) ?></td><td class="text-end"><?= euro($real['other']) ?></td><td class="text-end"><?= $diff($plan['other'], $real['other'], true) ?></td></tr>
@@ -90,6 +91,7 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#uren">Uren <span class="badge text-bg-light"><?= $num($real['hours']) ?></span></button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#inkoop">Inkoop <span class="badge text-bg-light"><?= count($lines) ?></span></button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#kosten">Overige kosten <span class="badge text-bg-light"><?= count($costs) ?></span></button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#facturen">Facturen <span class="badge text-bg-light"><?= count($invoices['rows']) ?></span></button></li>
 </ul>
 <div class="tab-content card border-top-0 rounded-top-0 mb-4"><div class="card-body">
 
@@ -187,6 +189,30 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
             <td class="text-end"><?php if ($manage) : ?><form method="post" action="<?= site_url('projecten/' . $p['id'] . '/inkoop/' . $l['id'] . '/los') ?>"><?= csrf_field() ?><button class="btn btn-sm btn-link text-muted p-0" title="Loskoppelen van dit project"><i class="bi bi-x-lg"></i></button></form><?php endif ?></td></tr>
         <?php endforeach ?>
         </tbody>
+    </table></div>
+    <?php endif ?>
+</div>
+
+<div class="tab-pane fade" id="facturen">
+    <?php if ($manage && \App\Libraries\Invoices::ready()) : ?>
+    <div class="d-flex gap-2 mb-3 flex-wrap">
+        <a href="<?= site_url('facturen/nieuw?klant=' . $customer['id'] . '&project=' . $p['id']) ?>" class="btn btn-sm btn-primary"><i class="bi bi-receipt"></i> Nieuwe factuur</a>
+        <a href="<?= site_url('facturen/uren') ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-clock"></i> Uren factureren</a>
+        <span class="small text-muted align-self-center">Factuur van een offerte (volledig of termijn): via de knop op de offerte.</span>
+    </div>
+    <?php endif ?>
+    <?php if ($invoices['rows'] === []) : ?>
+        <div class="text-muted small">Nog geen facturen op dit project.</div>
+    <?php else : ?>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Nummer</th><th>Datum</th><th>Omschrijving</th><th class="text-end">Excl. btw</th><th>Status</th></tr></thead>
+        <tbody>
+        <?php foreach ($invoices['rows'] as $i) : [$il, $ic] = \App\Libraries\Invoices::STATUSES[$i['status']] ?? [$i['status'], 'secondary']; ?>
+        <tr><td><a href="<?= site_url('facturen/' . $i['id']) ?>"><?= $i['number'] ? esc($i['number']) : 'concept' ?></a></td><td class="small"><?= $i['invoice_date'] ? datum($i['invoice_date']) : '' ?></td>
+            <td class="small"><?= esc($i['title']) ?></td><td class="text-end"><?= euro($i['total_excl']) ?></td><td><span class="badge text-bg-<?= $ic ?>"><?= esc($il) ?></span></td></tr>
+        <?php endforeach ?>
+        </tbody>
+        <tfoot><tr><th colspan="3">Gefactureerd (definitief)</th><th class="text-end"><?= euro($invoices['total']) ?></th><th class="small text-muted fw-normal">van <?= euro($plan['revenue']) ?></th></tr></tfoot>
     </table></div>
     <?php endif ?>
 </div>

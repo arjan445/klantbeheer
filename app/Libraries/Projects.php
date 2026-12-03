@@ -110,6 +110,13 @@ class Projects
                 $real['other'] += (float) $c['amount'];
             }
         }
+        // Opbrengst: wat er gefactureerd is zodra het project opgeleverd is (anders de opdracht uit de offertes)
+        $invoiced = Invoices::invoicedForProject($pid)['total'];
+        $revenueFrom = 'offerte';
+        if (in_array($project['status'], ['opgeleverd', 'afgesloten'], true) && abs($invoiced) > 0.004) {
+            $real['revenue'] = $invoiced;
+            $revenueFrom     = 'factuur';
+        }
         $real['laborCost'] = $real['hours'] * $hourCost;
         $real['cost']      = $real['material'] + $real['laborCost'] + $real['other'];
         $real['margin']    = $real['revenue'] - $real['cost'];
@@ -117,7 +124,8 @@ class Projects
         $real['perHour'] = $real['hours'] > 0 ? ($real['revenue'] - $real['material'] - $real['other']) / $real['hours'] : null;
         $plan['perHour'] = $plan['hours'] > 0 ? ($plan['revenue'] - $plan['material'] - $plan['other']) / $plan['hours'] : null;
 
-        return ['basis' => $basis, 'quotes' => $quotes, 'used' => array_column($use, 'id'), 'plan' => $plan, 'real' => $real, 'hourCost' => $hourCost];
+        return ['basis' => $basis, 'quotes' => $quotes, 'used' => array_column($use, 'id'), 'plan' => $plan, 'real' => $real, 'hourCost' => $hourCost,
+            'invoiced' => $invoiced, 'revenueFrom' => $revenueFrom];
     }
 
     /**

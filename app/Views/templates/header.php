@@ -15,7 +15,7 @@
     <script src="<?= base_url('assets/bootstrap/bootstrap.bundle.min.js') ?>"></script>
     <script src="<?= base_url('assets/datatables/dataTables.min.js') ?>"></script>
     <script src="<?= base_url('assets/datatables/dataTables.bootstrap5.min.js') ?>"></script>
-    <link href="<?= base_url('scripts/style.css?ver=22') ?>" rel="stylesheet">
+    <link href="<?= base_url('scripts/style.css?ver=23') ?>" rel="stylesheet">
     <meta name="base-url" content="<?= esc(site_url(), 'attr') ?>">
     <meta name="csrf-name" content="<?= csrf_token() ?>">
     <meta name="csrf-hash" content="<?= csrf_hash() ?>">
@@ -53,11 +53,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 <?php endif ?>
                 <?php if (user_can('billing.view')) : ?>
                 <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle <?= url_is('offertes*') || url_is('producten*') || url_is('projecten*') || url_is('inkoop*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Projecten</a>
+                    <a class="nav-link dropdown-toggle <?= url_is('offertes*') || url_is('projecten*') || url_is('producten*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Projecten</a>
                     <ul class="dropdown-menu">
                         <li><a class="dropdown-item" href="<?= site_url('projecten') ?>">Projecten</a></li>
                         <li><a class="dropdown-item" href="<?= site_url('offertes') ?>">Offertes</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('inkoop') ?>">Inkoop</a></li>
+                        <li><a class="dropdown-item" href="<?= site_url('producten') ?>">Producten</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle <?= url_is('facturen*') || url_is('inkoop*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Facturen</a>
+                    <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="<?= site_url('facturen') ?>"><i class="bi bi-receipt"></i> Verkoopfacturen</a></li>
+                        <li><a class="dropdown-item" href="<?= site_url('facturen/uren') ?>"><i class="bi bi-clock"></i> Uren factureren</a></li>
+                        <li><a class="dropdown-item" href="<?= site_url('facturatie') ?>"><i class="bi bi-arrow-repeat"></i> Abonnementen factureren</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="<?= site_url('inkoop') ?>"><i class="bi bi-box-seam"></i> Inkoop</a></li>
+                        <?php if (user_can('billing.manage')) : ?><li><a class="dropdown-item" href="<?= site_url('facturen/instellingen') ?>"><i class="bi bi-gear"></i> Instellingen</a></li><?php endif ?>
                     </ul>
                 </li>
                 <li class="nav-item"><a class="nav-link <?= url_is('taken*') ? 'active' : '' ?>" href="<?= site_url('taken') ?>">Taken</a></li>
@@ -74,7 +85,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         <li><a class="dropdown-item" href="<?= site_url('kostprijzen') ?>">Kostprijzen</a></li>
                     </ul>
                 </li>
-                <li class="nav-item"><a class="nav-link <?= url_is('producten*') ? 'active' : '' ?>" href="<?= site_url('producten') ?>">Producten</a></li>
                 <?php endif ?>
                 <?php if (user_can('vault.view')) : ?>
                 <li class="nav-item dropdown">

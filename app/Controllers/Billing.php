@@ -25,6 +25,7 @@ class Billing extends BaseController
             'byCustomer' => $byCustomer,
             'days'       => $days,
             'mb'         => new Moneybird(),
+            'mode'       => \App\Libraries\Invoices::setting('invoice.mode'),
         ], 'Facturatie');
     }
 
@@ -32,10 +33,11 @@ class Billing extends BaseController
     {
         $customerId = (int) $this->request->getPost('customer_id');
         $ids        = array_map('intval', (array) $this->request->getPost('subs'));
-        $viaMb      = $this->request->getPost('method') !== 'manual';
+        $method     = in_array($this->request->getPost('method'), ['manual', 'crm'], true) ? (string) $this->request->getPost('method') : 'moneybird';
+        $viaMb      = $method === 'moneybird';
 
         try {
-            $result = BillingLib::invoice($customerId, $ids, $viaMb);
+            $result = BillingLib::invoice($customerId, $ids, $method);
         } catch (Throwable $e) {
             log_message('error', 'Factureren mislukt: ' . $e->getMessage());
 
@@ -43,6 +45,9 @@ class Billing extends BaseController
         }
 
         $msg = $result['count'] . ' regel(s), ' . euro($result['total']) . ' excl. btw. ';
+        if ($method === 'crm') {
+            return $this->back($msg . 'Conceptfactuur staat klaar: controleer en maak hem definitief.', 'message', site_url('facturen/' . $result['crm_id']));
+        }
         $msg .= $viaMb
             ? 'Conceptfactuur staat klaar in Moneybird. Controleer en verstuur hem daar.'
             : 'Gemarkeerd als gefactureerd (zonder Moneybird).';
