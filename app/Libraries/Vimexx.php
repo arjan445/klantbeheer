@@ -264,6 +264,7 @@ class Vimexx
                 $done['subscriptions'] += $db->affectedRows();
             }
         }
+        PriceHistory::sync('vimexx');
         Setting::set('vimexx.map', $map === [] ? null : json_encode($map));
         Setting::set('vimexx.importedAt', date('Y-m-d H:i:s'));
 

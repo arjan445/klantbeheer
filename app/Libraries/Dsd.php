@@ -218,6 +218,9 @@ class Dsd
                 $n++;
             }
         }
+        if ($n > 0) {
+            PriceHistory::sync('dsd');
+        }
 
         return $n;
     }
