@@ -141,6 +141,7 @@ class Subscriptions extends BaseController
             model(SubscriptionModel::class)->insert($post);
         }
 
+        \App\Libraries\PriceHistory::sync('handmatig');
         \App\Libraries\CostPools::recalculate();
 
         $to = $this->request->getPost('return') === 'customer'

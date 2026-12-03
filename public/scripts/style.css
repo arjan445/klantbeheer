@@ -351,3 +351,27 @@ body:has(.scan-bar:not(.d-none)) { padding-bottom: 90px; }
 .vx-table td { vertical-align: middle; }
 .vx-table tr.vx-none td { color: #8a90a0; }
 .vx-table.vx-only tr.vx-none { display: none; }
+
+/* Marge per jaar */
+.mg-table td, .mg-table th { white-space: nowrap; }
+.mg-m { font-weight: 600; font-variant-numeric: tabular-nums; }
+.mg-sub { font-size: .75rem; color: #6c757d; font-variant-numeric: tabular-nums; }
+.mg-now { background: #f6f7fb; }
+.mg-trend { font-size: .72rem; font-weight: 600; }
+.mg-trend.up { color: #198754; } .mg-trend.down { color: #dc3545; }
+.mg-chart { width: 100%; height: auto; display: block; }
+.mg-chart .mg-rev, .mg-key.mg-rev { fill: #c9cee6; background: #c9cee6; }
+.mg-chart .mg-mar, .mg-key.mg-mar { fill: var(--kb-blue); background: var(--kb-blue); }
+.mg-chart .mg-lbl { font-size: 12px; font-weight: 600; fill: #1d2433; }
+.mg-chart .mg-year { font-size: 12px; fill: #6c757d; }
+.mg-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+.ph-list { list-style: none; margin: 0; padding: .25rem 0; max-height: 520px; overflow: auto; }
+.ph-list li { display: flex; gap: .75rem; padding: .5rem 1rem; }
+.ph-list li + li { border-top: 1px solid #f1f2f6; }
+.ph-date { flex: none; width: 5.6rem; font-size: .8rem; color: #6c757d; font-variant-numeric: tabular-nums; padding-top: .1rem; }
+.ph-main { flex: 1; min-width: 0; font-size: .9rem; }
+.ph-what { display: inline-block; min-width: 3.6rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: #6c757d; font-weight: 600; }
+.ph-src { display: block; font-size: .76rem; color: #8a90a0; }
+.ph-delta { font-size: .75rem; font-weight: 600; margin-left: .25rem; }
+.ph-delta.bad { color: #dc3545; } .ph-delta.good { color: #198754; }
+.mg-years td, .mg-years th { white-space: nowrap; }

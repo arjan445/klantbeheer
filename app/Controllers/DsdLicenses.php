@@ -149,6 +149,7 @@ class DsdLicenses extends BaseController
         } else {
             return $this->back('Kies een abonnement of dienst.', 'error');
         }
+        \App\Libraries\PriceHistory::sync('dsd');
         CostPools::recalculate();
 
         return $this->back($msg, 'message', site_url('dsd'));

@@ -10,6 +10,6 @@ class InvoiceLineModel extends Model
     protected $returnType    = 'array';
     protected $useTimestamps = true;
     protected $updatedField  = '';
-    protected $allowedFields = ['subscription_id', 'customer_id', 'description', 'period_start', 'period_end', 'quantity', 'price', 'total', 'method', 'moneybird_invoice_id', 'user_id'];
+    protected $allowedFields = ['subscription_id', 'customer_id', 'description', 'period_start', 'period_end', 'quantity', 'price', 'total', 'method', 'moneybird_invoice_id', 'user_id', 'service_id', 'purchase_price', 'purchase_total', 'purchase_estimated'];
 
 }

@@ -143,6 +143,7 @@ class Billing
         }
 
         // Pas na een geslaagde Moneybird-aanroep vastleggen en doorschuiven
+        PriceHistory::sync('auto');
         $db = db_connect();
         $db->transStart();
         foreach ($lines as $line) {
@@ -159,6 +160,11 @@ class Billing
                 'method'               => $viaMoneybird ? 'moneybird' : 'manual',
                 'moneybird_invoice_id' => $invoiceId,
                 'user_id'              => auth()->id(),
+                // Inkoop van dit moment: de marge van deze regel blijft vaststaan
+                'service_id'           => $sub['service_id'],
+                'purchase_price'       => $sub['eff_purchase'] !== null ? round((float) $sub['eff_purchase'], 2) : null,
+                'purchase_total'       => $sub['eff_purchase'] !== null ? round((float) $sub['eff_purchase'] * $line['amount'], 2) : null,
+                'purchase_estimated'   => 0,
             ]);
             model(SubscriptionModel::class)->update($sub['id'], [
                 'next_invoice_date' => date('Y-m-d', strtotime($line['end'] . ' +1 day')),

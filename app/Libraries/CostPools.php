@@ -74,6 +74,7 @@ class CostPools
 
             $result[$pool['id']] = ['yearly' => $yearly, 'units' => $weighted, 'per_unit_year' => $perUnit, 'services' => $out];
         }
+        PriceHistory::sync('kostenpool');
 
         return $result;
     }

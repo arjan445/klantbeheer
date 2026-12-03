@@ -399,6 +399,9 @@ class Network
                 }
             }
 
+            // Prijsgeschiedenis: wijzigingen die nergens anders zijn vastgelegd
+            PriceHistory::sync('auto');
+
             // Klantenkaart: een paar nieuwe adressen opzoeken
             try {
                 CustomerMap::fill(10, 10);

@@ -74,6 +74,7 @@ class Services extends BaseController
         } else {
             model(ServiceModel::class)->insert($post);
         }
+        \App\Libraries\PriceHistory::sync('handmatig');
         \App\Libraries\CostPools::recalculate();
 
         return $this->back('Dienst opgeslagen.', 'message', site_url('diensten'));
