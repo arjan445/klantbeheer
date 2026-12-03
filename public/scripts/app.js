@@ -102,3 +102,205 @@
         });
     });
 })();
+
+// Klant-zoekveld: elke keuzelijst name="customer_id" wordt een zoekveld (naam, contactpersoon, plaats, adres).
+// Het originele <select> blijft bestaan (verborgen) en krijgt de keuze + een change-event, zodat bestaande scripts blijven werken.
+(function () {
+    const norm = s => (s || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+    const escH = s => (s || '').toString().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const base = document.querySelector('meta[name="base-url"]')?.content || '/';
+    let meta = null, metaP = null;
+    const loadMeta = () => metaP || (metaP = fetch(base.replace(/\/$/, '') + '/klantkeuze', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(r => r.ok ? r.json() : {}).catch(() => ({})).then(m => (meta = m)));
+
+    let uid = 0;
+    function enhance(sel) {
+        if (sel.dataset.plain !== undefined || sel.dataset.picker) return;
+        sel.dataset.picker = '1';
+        const small = sel.classList.contains('form-select-sm');
+        const wrap = document.createElement('div');
+        wrap.className = 'cpick';
+        if (sel.style.width) wrap.style.width = sel.style.width;
+        if (sel.style.minWidth) wrap.style.minWidth = sel.style.minWidth;
+        if (sel.style.maxWidth) wrap.style.maxWidth = sel.style.maxWidth;
+        const input = document.createElement('input');
+        input.type = 'search';
+        input.className = 'form-control cpick-input' + (small ? ' form-control-sm' : '');
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        const empty = Array.from(sel.options).find(o => o.value === '');
+        input.placeholder = 'Zoek klant: naam, contactpersoon of plaats';
+        if (sel.id) { input.id = sel.id + '-zoek'; const lab = sel.id && document.querySelector('label[for="' + sel.id + '"]'); if (lab) lab.htmlFor = input.id; }
+        const list = document.createElement('div');
+        list.className = 'cpick-list';
+        list.id = 'cpick-' + (++uid);
+        list.setAttribute('role', 'listbox');
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-controls', list.id);
+        input.setAttribute('aria-expanded', 'false');
+        const required = sel.required;
+        sel.required = false;
+        input.required = required;
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(input);
+        wrap.appendChild(list);
+        wrap.appendChild(sel);
+        sel.classList.add('d-none');
+        sel.tabIndex = -1;
+
+        const label = () => { const o = sel.selectedOptions[0]; return o && o.value !== '' ? o.text.replace(/ \(niet in Moneybird\)$/, '') : ''; };
+        const sync = () => { input.value = label(); input.setCustomValidity(''); };
+        sync();
+        sel.addEventListener('change', () => { if (document.activeElement !== input) sync(); });
+
+        let items = [], active = -1;
+        const options = () => Array.from(sel.options).filter(o => !o.disabled && !o.hidden);
+        function render(q) {
+            const nq = norm(q), words = nq ? nq.split(' ') : [];
+            const res = [];
+            options().forEach((o, i) => {
+                if (o.value === '') return;
+                const m = (meta && meta[o.value]) || {};
+                const special = !/^\d+$/.test(o.value); // bijv. "+ Nieuwe klant"
+                const name = norm(o.text);
+                const hay = name + ' ' + norm(m.c) + ' ' + norm(m.p) + ' ' + norm(m.x);
+                if (!special && words.length && !words.every(w => hay.includes(w))) return;
+                let score = special ? -1 : (name.startsWith(nq) ? 0 : name.includes(nq) ? 1 : 2);
+                if (m.a === 0) score += 3; // inactief achteraan
+                const grp = o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '';
+                res.push({ o, m, score, i, grp });
+            });
+            res.sort((a, b) => a.score - b.score || a.i - b.i);
+            items = res.slice(0, 40);
+            const sub = r => [r.m.c, r.m.p].filter(Boolean).join(' · ') + (r.m.a === 0 ? (r.m.c || r.m.p ? ' · ' : '') + 'inactief' : '') + (r.grp ? (r.m.c || r.m.p || r.m.a === 0 ? ' · ' : '') + r.grp : '');
+            let html = '';
+            if (empty && !words.length) html += '<div class="cpick-item cpick-none" data-v="" role="option">' + escH(empty.text) + '</div>';
+            html += items.map((r, k) => '<div class="cpick-item' + (r.o.value === sel.value ? ' sel' : '') + '" data-k="' + k + '" role="option"><div>' + escH(r.o.text) + '</div>' + (sub(r) ? '<small>' + escH(sub(r)) + '</small>' : '') + '</div>').join('');
+            if (!items.length && words.length) html += '<div class="cpick-empty">Geen klant gevonden voor "' + escH(q) + '"</div>';
+            if (res.length > items.length) html += '<div class="cpick-empty">… typ verder om te verfijnen (' + res.length + ' gevonden)</div>';
+            list.innerHTML = html;
+            active = words.length && items.length ? 0 : -1;
+            mark();
+        }
+        function mark() {
+            list.querySelectorAll('[data-k]').forEach(el => el.classList.toggle('active', +el.dataset.k === active));
+            const el = list.querySelector('[data-k="' + active + '"]');
+            if (el) el.scrollIntoView({ block: 'nearest' });
+        }
+        const open = () => { wrap.classList.add('open'); input.setAttribute('aria-expanded', 'true'); };
+        const close = () => { wrap.classList.remove('open'); input.setAttribute('aria-expanded', 'false'); };
+        function choose(v) {
+            const changed = sel.value !== v;
+            sel.value = v;
+            sync();
+            close();
+            if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        input.addEventListener('focus', () => { loadMeta().then(() => { if (document.activeElement === input) { render(''); open(); } }); input.select(); });
+        input.addEventListener('input', () => { input.setCustomValidity(''); if (meta) { render(input.value); open(); } else loadMeta().then(() => { render(input.value); open(); }); });
+        input.addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!wrap.classList.contains('open')) { render(input.value === label() ? '' : input.value); open(); }
+                active = Math.max(0, Math.min(items.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
+                mark();
+            } else if (e.key === 'Enter') {
+                if (wrap.classList.contains('open') && active >= 0 && items[active]) { e.preventDefault(); choose(items[active].o.value); }
+            } else if (e.key === 'Escape') { sync(); close(); }
+        });
+        list.addEventListener('mousedown', e => e.preventDefault()); // focus houden
+        list.addEventListener('click', e => {
+            const el = e.target.closest('.cpick-item');
+            if (!el) return;
+            choose(el.dataset.v !== undefined ? el.dataset.v : items[+el.dataset.k].o.value);
+        });
+        input.addEventListener('blur', () => {
+            setTimeout(() => {
+                close();
+                const t = norm(input.value);
+                if (t === '') { if (empty && sel.value !== '') choose(''); else sync(); return; }
+                if (t === norm(label())) return;
+                // Precies één treffer: die nemen; anders terug naar de vorige keuze
+                if (items.length === 1) choose(items[0].o.value); else sync();
+            }, 120);
+        });
+        const form = sel.form;
+        if (form && required) form.addEventListener('submit', e => {
+            if (!sel.value) { e.preventDefault(); input.setCustomValidity('Kies een klant uit de lijst'); input.reportValidity(); }
+        });
+    }
+    document.querySelectorAll('select[name="customer_id"], select[data-customer-picker]').forEach(enhance);
+})();
+
+// Adres zoeken (PDOK Locatieserver): <input data-address-search="https://api.pdok.nl"> vult address/zipcode/city in hetzelfde formulier
+(function () {
+    const escH = s => (s || '').toString().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    document.querySelectorAll('input[data-address-search]').forEach(input => {
+        const api = (input.dataset.addressSearch || 'https://api.pdok.nl').replace(/\/$/, '') + '/bzk/locatieserver/search/v3_1/';
+        const form = input.form;
+        const field = n => form && form.querySelector('[name="' + n + '"]');
+        const wrap = input.closest('.cpick') || input.parentElement;
+        wrap.classList.add('cpick');
+        const list = document.createElement('div');
+        list.className = 'cpick-list';
+        wrap.appendChild(list);
+        const status = (input.closest('.col-12, .mb-3') || form || document).querySelector('.addr-status');
+        let timer = null, seq = 0, items = [], active = -1;
+        const close = () => wrap.classList.remove('open');
+        const mark = () => list.querySelectorAll('[data-k]').forEach(el => el.classList.toggle('active', +el.dataset.k === active));
+        async function search() {
+            const q = input.value.trim();
+            if (q.length < 3) { close(); return; }
+            const my = ++seq;
+            try {
+                const r = await fetch(api + 'suggest?' + new URLSearchParams({ q, fq: 'type:adres', rows: '8' }));
+                const d = await r.json();
+                if (my !== seq) return;
+                items = (d.response && d.response.docs) || [];
+            } catch (e) { items = []; }
+            active = items.length ? 0 : -1;
+            list.innerHTML = items.length
+                ? items.map((it, k) => '<div class="cpick-item" data-k="' + k + '" role="option"><i class="bi bi-geo-alt text-muted me-1"></i>' + escH(it.weergavenaam) + '</div>').join('')
+                : '<div class="cpick-empty">Geen adres gevonden. Probeer postcode + huisnummer, bijv. 5954NK 30.</div>';
+            mark();
+            wrap.classList.add('open');
+        }
+        async function choose(it) {
+            close();
+            input.value = it.weergavenaam;
+            try {
+                const r = await fetch(api + 'lookup?' + new URLSearchParams({ id: it.id, fl: 'straatnaam,huis_nlt,huisnummer,postcode,woonplaatsnaam,weergavenaam' }));
+                const d = await r.json();
+                const a = d.response && d.response.docs && d.response.docs[0];
+                if (!a) return;
+                const pc = (a.postcode || '').replace(/^(\d{4})\s*([A-Z]{2})$/i, '$1 $2').toUpperCase();
+                const set = (n, v) => { const f = field(n); if (f && v) { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); f.classList.add('addr-filled'); setTimeout(() => f.classList.remove('addr-filled'), 1200); } };
+                set('address', [a.straatnaam, a.huis_nlt || a.huisnummer].filter(Boolean).join(' '));
+                set('zipcode', pc);
+                set('city', a.woonplaatsnaam);
+                if (status) status.textContent = 'Adres ingevuld: ' + a.weergavenaam;
+                input.value = '';
+            } catch (e) { if (status) status.textContent = 'Adres ophalen lukte niet; vul het zelf in.'; }
+        }
+        input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 200); });
+        input.addEventListener('keydown', e => {
+            if (!wrap.classList.contains('open')) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, Math.min(items.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1))); mark(); }
+            else if (e.key === 'Enter') { e.preventDefault(); if (items[active]) choose(items[active]); }
+            else if (e.key === 'Escape') close();
+        });
+        // Enter in het zoekveld mag het formulier niet versturen
+        input.addEventListener('keypress', e => { if (e.key === 'Enter') e.preventDefault(); });
+        list.addEventListener('mousedown', e => e.preventDefault());
+        list.addEventListener('click', e => { const el = e.target.closest('[data-k]'); if (el) choose(items[+el.dataset.k]); });
+        input.addEventListener('blur', () => setTimeout(close, 150));
+    });
+    // "Zelfde adres als klant"
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-copy-address]');
+        if (!b) return;
+        e.preventDefault();
+        const a = JSON.parse(b.dataset.copyAddress);
+        ['address', 'zipcode', 'city'].forEach(n => { const f = b.form ? b.form.querySelector('[name="' + n + '"]') : document.querySelector('[name="' + n + '"]'); if (f) f.value = a[n] || ''; });
+    });
+})();

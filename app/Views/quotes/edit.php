@@ -13,8 +13,19 @@ $manage = user_can('billing.manage');
     <div>
         <h3 class="mb-0 h4-sm"><?= $isCalc ? 'Calculatie' : 'Offerte' ?> #<?= (int) $quote['id'] ?> <?php if ($isCalc) : ?><span class="badge text-bg-warning fs-6 align-middle">intern</span><?php else : ?><span class="badge text-bg-<?= $stColor ?> fs-6 align-middle"><?= esc($stLabel) ?></span><?php endif ?></h3>
         <div class="text-muted"><a href="<?= site_url('klanten/' . $customer['id']) ?>"><?= esc($customer['name']) ?></a> · <?= datum($quote['created_at']) ?>
-            <?php if ($project) : ?>· <a href="<?= site_url('projecten/' . $project['id']) ?>"><i class="bi bi-kanban"></i> <?= esc($project['number']) ?></a><?php endif ?>
+            <?php if ($project && ! $manage) : ?>· <a href="<?= site_url('projecten/' . $project['id']) ?>"><i class="bi bi-kanban"></i> <?= esc($project['number']) ?></a><?php endif ?>
             <?php if ($quote['moneybird_estimate_id'] && $mb->configured()) : ?>· <a href="<?= esc($mb->estimateUrl($quote['moneybird_estimate_id']), 'attr') ?>" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Moneybird<?= $quote['moneybird_number'] ? ' ' . esc($quote['moneybird_number']) : '' ?></a><?php endif ?></div>
+        <?php if ($manage) : ?>
+        <form method="post" action="<?= site_url('offertes/' . $quote['id'] . '/project') ?>" class="d-flex align-items-center gap-2 mt-1 small q-project"><?= csrf_field() ?>
+            <i class="bi bi-kanban text-muted"></i>
+            <select name="project_id" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Project">
+                <option value="0">Geen project</option>
+                <?php foreach ($projects ?? [] as $pj) : ?><option value="<?= (int) $pj['id'] ?>" <?= (int) $quote['project_id'] === (int) $pj['id'] ? 'selected' : '' ?>><?= esc($pj['number'] . ' · ' . $pj['title']) ?></option><?php endforeach ?>
+            </select>
+            <?php if ($project) : ?><a href="<?= site_url('projecten/' . $project['id']) ?>" class="text-nowrap">Naar project</a>
+            <?php elseif (($projects ?? []) === []) : ?><a href="<?= site_url('projecten/nieuw?klant=' . $customer['id']) ?>" class="text-nowrap">Nieuw project</a><?php endif ?>
+        </form>
+        <?php endif ?>
     </div>
     <?php if ($manage) : ?>
     <div class="d-flex gap-2 flex-wrap">

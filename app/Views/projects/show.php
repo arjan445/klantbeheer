@@ -7,6 +7,8 @@
  * @var list<array> $entries  uren
  * @var list<array> $lines    inkoopregels op dit project
  * @var list<array> $costs    overige kosten
+ * @var list<array> $freeQuotes offertes van de klant zonder project
+ * @var list<array> $freeHours  uren van de klant zonder project
  */
 use App\Controllers\Quotes;
 use App\Libraries\Projects;
@@ -96,7 +98,20 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
     <div class="d-flex gap-2 mb-3 flex-wrap">
         <a href="<?= site_url('offertes/nieuw?project=' . $p['id']) ?>" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-plus"></i> Nieuwe offerte</a>
         <a href="<?= site_url('offertes/nieuw?project=' . $p['id'] . '&soort=calculatie') ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-calculator"></i> Nieuwe calculatie</a>
+        <?php if ($freeQuotes) : ?><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#link-quotes"><i class="bi bi-link-45deg"></i> Bestaande koppelen <span class="badge text-bg-light"><?= count($freeQuotes) ?></span></button><?php endif ?>
     </div>
+    <?php if ($freeQuotes) : ?>
+    <form method="post" action="<?= site_url('projecten/' . $p['id'] . '/offertes') ?>" class="collapse link-box mb-3" id="link-quotes"><?= csrf_field() ?>
+        <div class="small text-muted mb-2">Offertes en calculaties van <?= esc($customer['name']) ?> die nog in geen project zitten:</div>
+        <?php foreach ($freeQuotes as $q) : $isCalc = ($q['kind'] ?? 'offerte') === 'calculatie'; [$ql, $qc] = Quotes::STATUSES[$q['status']] ?? [$q['status'], 'secondary']; ?>
+        <label class="link-row"><input type="checkbox" class="form-check-input" name="quote[]" value="<?= (int) $q['id'] ?>">
+            <span class="text-muted">#<?= (int) $q['id'] ?></span> <span class="flex-grow-1"><?= esc($q['title']) ?></span>
+            <span class="small text-muted text-nowrap"><?= datum($q['created_at']) ?></span>
+            <?= $isCalc ? '<span class="badge text-bg-warning">calculatie</span>' : '<span class="badge text-bg-' . $qc . '">' . esc($ql) . '</span>' ?></label>
+        <?php endforeach ?>
+        <button class="btn btn-sm btn-primary mt-2">Koppelen aan <?= esc($p['number']) ?></button>
+    </form>
+    <?php endif ?>
     <?php endif ?>
     <?php if ($calc['quotes'] === []) : ?>
         <div class="text-muted small">Nog geen offertes of calculaties. Een calculatie is intern rekenwerk; een offerte gaat naar de klant. Meerwerk = een extra offerte.</div>
@@ -111,7 +126,8 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
             <td><?= $isCalc ? '<span class="badge text-bg-warning">calculatie</span>' : '<span class="badge text-bg-' . $qc . '">' . esc($ql) . '</span>' ?></td>
             <td class="text-end text-nowrap"><?= euro($t['sell']) ?></td>
             <td class="text-end text-nowrap km-hide"><?= euro($t['margin']) ?><?= $t['pct'] !== null ? ' <span class="small text-muted">' . $t['pct'] . '%</span>' : '' ?></td>
-            <td class="small text-muted"><?= in_array((int) $q['id'], $calc['used'], true) ? 'telt mee' : '' ?></td>
+            <td class="small text-muted text-nowrap text-end"><?= in_array((int) $q['id'], $calc['used'], true) ? 'telt mee' : '' ?>
+                <?php if ($manage) : ?><form method="post" action="<?= site_url('projecten/' . $p['id'] . '/offertes/' . $q['id'] . '/los') ?>" class="d-inline" onsubmit="return confirm('Deze offerte loskoppelen van het project? Hij blijft bestaan onder de klant.')"><?= csrf_field() ?><button class="btn btn-sm btn-link text-muted p-0 ms-2" title="Loskoppelen van dit project"><i class="bi bi-x-lg"></i></button></form><?php endif ?></td>
         </tr>
         <?php endforeach ?>
         </tbody>
@@ -120,15 +136,34 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
 </div>
 
 <div class="tab-pane fade" id="uren">
-    <?php if (user_can('hours.manage')) : ?><a href="<?= site_url('uren/nieuw?klant=' . $customer['id'] . ($p['site_id'] ? '&locatie=' . $p['site_id'] : '') . '&project=' . $p['id']) ?>" class="btn btn-sm btn-primary mb-3"><i class="bi bi-clock"></i> Uren boeken</a><?php endif ?>
+    <div class="d-flex gap-2 mb-3 flex-wrap">
+        <?php if (user_can('hours.manage')) : ?><a href="<?= site_url('uren/nieuw?klant=' . $customer['id'] . ($p['site_id'] ? '&locatie=' . $p['site_id'] : '') . '&project=' . $p['id']) ?>" class="btn btn-sm btn-primary"><i class="bi bi-clock"></i> Uren boeken</a><?php endif ?>
+        <?php if ($manage && $freeHours) : ?><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#link-hours"><i class="bi bi-link-45deg"></i> Bestaande uren koppelen <span class="badge text-bg-light"><?= count($freeHours) ?></span></button><?php endif ?>
+    </div>
+    <?php if ($manage && $freeHours) : $from = $p['start_date'] ?: null; ?>
+    <form method="post" action="<?= site_url('projecten/' . $p['id'] . '/uren') ?>" class="collapse link-box mb-3" id="link-hours"><?= csrf_field() ?>
+        <div class="d-flex justify-content-between flex-wrap gap-2 mb-2 small">
+            <span class="text-muted">Uren van <?= esc($customer['name']) ?> zonder project:</span>
+            <span><?php if ($from) : ?><a href="#" data-sel-from="<?= esc($from, 'attr') ?>">Alles vanaf <?= datum($from) ?></a> · <?php endif ?><a href="#" data-sel-all>Alles</a> · <a href="#" data-sel-none>Niets</a></span>
+        </div>
+        <?php foreach ($freeHours as $e) : ?>
+        <label class="link-row"><input type="checkbox" class="form-check-input" name="entry[]" value="<?= (int) $e['id'] ?>" data-date="<?= esc($e['date'], 'attr') ?>">
+            <span class="text-nowrap"><?= datum($e['date']) ?></span>
+            <span class="flex-grow-1 small"><?= esc($e['description']) ?><?= $e['site_name'] ? ' <span class="text-muted">· ' . esc($e['site_name']) . '</span>' : '' ?></span>
+            <span class="text-nowrap"><?= $num(TimeEntryModel::minutes($e) / 60) ?> u</span></label>
+        <?php endforeach ?>
+        <button class="btn btn-sm btn-primary mt-2">Koppelen aan <?= esc($p['number']) ?></button>
+    </form>
+    <?php endif ?>
     <?php if ($entries === []) : ?>
         <div class="text-muted small">Nog geen uren op dit project. Kies het project bij het boeken van uren.</div>
     <?php else : ?>
     <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Datum</th><th>Tijd</th><th>Omschrijving</th><th class="text-end">Uren</th></tr></thead>
+        <thead><tr><th>Datum</th><th>Tijd</th><th>Omschrijving</th><th class="text-end">Uren</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($entries as $e) : $m = TimeEntryModel::minutes($e); ?>
-        <tr><td class="text-nowrap"><a href="<?= site_url('uren/' . $e['id']) ?>"><?= datum($e['date']) ?></a></td><td class="small text-nowrap"><?= substr($e['start_time'], 0, 5) ?>–<?= substr($e['end_time'], 0, 5) ?></td><td class="small"><?= esc($e['description']) ?></td><td class="text-end"><?= $num($m / 60) ?></td></tr>
+        <tr><td class="text-nowrap"><a href="<?= site_url('uren/' . $e['id']) ?>"><?= datum($e['date']) ?></a></td><td class="small text-nowrap"><?= substr($e['start_time'], 0, 5) ?>–<?= substr($e['end_time'], 0, 5) ?></td><td class="small"><?= esc($e['description']) ?></td><td class="text-end"><?= $num($m / 60) ?></td>
+            <td class="text-end" style="width:1%"><?php if ($manage) : ?><form method="post" action="<?= site_url('projecten/' . $p['id'] . '/uren/' . $e['id'] . '/los') ?>"><?= csrf_field() ?><button class="btn btn-sm btn-link text-muted p-0" title="Loskoppelen van dit project"><i class="bi bi-x-lg"></i></button></form><?php endif ?></td></tr>
         <?php endforeach ?>
         </tbody>
     </table></div>
@@ -190,6 +225,14 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
     const want = location.hash;
     const btn = want && document.querySelector('[data-bs-target="' + CSS.escape(want) + '"]');
     if (btn && window.bootstrap) bootstrap.Tab.getOrCreateInstance(btn).show();
+    document.addEventListener('click', e => {
+        const a = e.target.closest('[data-sel-from],[data-sel-all],[data-sel-none]');
+        if (!a) return;
+        e.preventDefault();
+        a.closest('form').querySelectorAll('input[name="entry[]"]').forEach(cb => {
+            cb.checked = a.dataset.selFrom !== undefined ? cb.dataset.date >= a.dataset.selFrom : a.dataset.selAll !== undefined;
+        });
+    });
     document.querySelectorAll('[data-bs-toggle="tab"]').forEach(b => b.addEventListener('shown.bs.tab', () => history.replaceState(null, '', b.dataset.bsTarget)));
 })();
 </script>

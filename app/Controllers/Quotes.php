@@ -126,6 +126,7 @@ class Quotes extends BaseController
         return $this->page('quotes/edit', [
             'quote'     => $quote,
             'project'   => $quote['project_id'] ? model(\App\Models\ProjectModel::class)->find($quote['project_id']) : null,
+            'projects'  => \App\Libraries\Projects::options((int) $quote['customer_id']),
             'customer'  => model(CustomerModel::class)->find($quote['customer_id']),
             'lines'     => $lines,
             'sites'     => model(SiteModel::class)->where('customer_id', $quote['customer_id'])->orderBy('name')->findAll(),
@@ -290,6 +291,19 @@ class Quotes extends BaseController
             'archived' => 'gearchiveerd',
             default   => $state,
         };
+    }
+
+    /** Offerte aan een project van dezelfde klant hangen (of los maken) */
+    public function setProject($id)
+    {
+        $quote = $this->findOr404(QuoteModel::class, $id);
+        $pid   = (int) $this->request->getPost('project_id');
+        if ($pid && ! model(\App\Models\ProjectModel::class)->where('customer_id', $quote['customer_id'])->find($pid)) {
+            return $this->back('Dat project hoort niet bij deze klant.', 'error', site_url('offertes/' . $id));
+        }
+        model(QuoteModel::class)->update($id, ['project_id' => $pid ?: null]);
+
+        return $this->back($pid ? 'Gekoppeld aan het project.' : 'Losgekoppeld van het project.', 'message', site_url('offertes/' . $id));
     }
 
     public function status($id)

@@ -35,6 +35,7 @@ service('auth')->routes($routes, ['except' => ['register']]);
 
 $routes->get('/', [Dashboard::class, 'index']);
 $routes->get('norights', [Dashboard::class, 'norights']);
+$routes->get('klantkeuze', [Customers::class, 'pick']); // zoekgegevens voor het klant-zoekveld
 $routes->get('zoeken', [Search::class, 'index'], ['filter' => 'can:customers.view']);
 $routes->match(['GET', 'POST'], 'account', [Account::class, 'index']);
 
@@ -120,6 +121,10 @@ $routes->group('projecten', ['filter' => 'can:billing.view'], static function ($
     $routes->get('(:num)', [\App\Controllers\ProjectsController::class, 'show/$1']);
     $routes->match(['GET', 'POST'], '(:num)/bewerken', [\App\Controllers\ProjectsController::class, 'edit/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/status', [\App\Controllers\ProjectsController::class, 'status/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/offertes', [\App\Controllers\ProjectsController::class, 'linkQuotes/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/offertes/(:num)/los', [\App\Controllers\ProjectsController::class, 'unlinkQuote/$1/$2'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/uren', [\App\Controllers\ProjectsController::class, 'linkHours/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/uren/(:num)/los', [\App\Controllers\ProjectsController::class, 'unlinkHours/$1/$2'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/kosten', [\App\Controllers\ProjectsController::class, 'addCost/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/kosten/(:num)/verwijderen', [\App\Controllers\ProjectsController::class, 'deleteCost/$1/$2'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/inkoop/(:num)/los', [\App\Controllers\ProjectsController::class, 'unlink/$1/$2'], ['filter' => 'can:billing.manage']);
@@ -140,6 +145,7 @@ $routes->group('offertes', ['filter' => 'can:billing.view'], static function ($r
     $routes->post('(:num)', [Quotes::class, 'edit/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/moneybird', [Quotes::class, 'toMoneybird/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/status', [Quotes::class, 'status/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('(:num)/project', [Quotes::class, 'setProject/$1'], ['filter' => 'can:billing.manage']);
     $routes->match(['GET', 'POST'], '(:num)/apparaten', [Quotes::class, 'devices/$1'], ['filter' => 'can:vault.manage']);
     $routes->post('(:num)/kopie', [Quotes::class, 'copy/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/prijzen', [Quotes::class, 'refreshPrices/$1'], ['filter' => 'can:billing.manage']);
