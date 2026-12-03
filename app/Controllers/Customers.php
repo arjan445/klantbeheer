@@ -37,6 +37,29 @@ class Customers extends BaseController
         ], 'Klanten');
     }
 
+    /**
+     * Zoekgegevens voor het klant-zoekveld (alle keuzelijsten met klanten):
+     * naam, contactpersoon, plaats en adressen van de locaties.
+     */
+    public function pick()
+    {
+        $sites = [];
+        foreach (model(SiteModel::class)->select('customer_id, name, address, zipcode, city')->findAll() as $s) {
+            $sites[(int) $s['customer_id']][] = trim($s['name'] . ' ' . $s['address'] . ' ' . $s['zipcode'] . ' ' . $s['city']);
+        }
+        $out = [];
+        foreach (model(CustomerModel::class)->select('id, name, contact_name, address, zipcode, city, active, internal')->findAll() as $c) {
+            $out[(int) $c['id']] = [
+                'c' => (string) $c['contact_name'],
+                'p' => (string) $c['city'],
+                'x' => trim($c['address'] . ' ' . $c['zipcode'] . ' ' . implode(' ', $sites[(int) $c['id']] ?? [])),
+                'a' => (int) $c['active'],
+            ];
+        }
+
+        return $this->response->setJSON($out)->setHeader('Cache-Control', 'private, max-age=60');
+    }
+
     public function show($id)
     {
         $customer = $this->findOr404(CustomerModel::class, $id);

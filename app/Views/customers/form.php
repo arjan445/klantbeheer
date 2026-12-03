@@ -7,6 +7,10 @@
         <div class="col-md-6"><label class="form-label">Contactpersoon</label><input name="contact_name" class="form-control" value="<?= esc($c['contact_name'] ?? '') ?>"></div>
         <div class="col-md-6"><label class="form-label">E-mail</label><input name="email" type="email" class="form-control" value="<?= esc($c['email'] ?? '') ?>"></div>
         <div class="col-md-6"><label class="form-label">Telefoon</label><input name="phone" class="form-control" value="<?= esc($c['phone'] ?? '') ?>"></div>
+        <div class="col-12"><label class="form-label" for="addr-zoek">Adres zoeken</label>
+            <div class="input-group addr-search"><span class="input-group-text"><i class="bi bi-search"></i></span>
+                <div class="cpick flex-grow-1"><input id="addr-zoek" type="search" class="form-control rounded-start-0" autocomplete="off" placeholder="Typ postcode + huisnummer (5954NK 30) of straat en plaats" data-address-search="<?= esc(rtrim((string) env('pdok.baseURL', 'https://api.pdok.nl'), '/'), 'attr') ?>"></div></div>
+            <div class="form-text addr-status">Kies een adres uit de lijst: straat, postcode en plaats worden ingevuld. Je kunt ze daarna nog aanpassen.</div></div>
         <div class="col-md-6"><label class="form-label">Adres</label><input name="address" class="form-control" value="<?= esc($c['address'] ?? '') ?>"></div>
         <div class="col-md-2"><label class="form-label">Postcode</label><input name="zipcode" class="form-control" value="<?= esc($c['zipcode'] ?? '') ?>"></div>
         <div class="col-md-4"><label class="form-label">Plaats</label><input name="city" class="form-control" value="<?= esc($c['city'] ?? '') ?>"></div>

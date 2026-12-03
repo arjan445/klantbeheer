@@ -393,3 +393,23 @@ body:has(.scan-bar:not(.d-none)) { padding-bottom: 90px; }
   .nc-table th:last-child, .nc-table td:last-child { padding-right: .6rem; }
   .nc-table td .small, .nc-table th .small { display: none; }
 }
+.link-box { max-height: 460px; overflow: auto; border: 1px solid #e4e7ee; border-radius: .6rem; padding: .75rem; background: #fafbfd; }
+.link-box > .link-row + .link-row { border-top: 1px solid #eef0f4; }
+.link-row { display: flex; align-items: center; gap: .6rem; padding: .35rem .15rem; cursor: pointer; margin: 0; }
+.link-row:hover { background: #f1f4f9; }
+.q-project .form-select { width: auto; max-width: 320px; }
+
+/* Klant-zoekveld en adres zoeken */
+.cpick { position: relative; }
+.cpick-list { display: none; position: absolute; z-index: 1056; left: 0; right: 0; top: calc(100% + 2px); max-height: 320px; overflow: auto;
+  background: #fff; border: 1px solid #d5dae3; border-radius: .5rem; box-shadow: 0 .5rem 1.5rem rgba(16, 24, 40, .12); min-width: 16rem; }
+.cpick.open .cpick-list { display: block; }
+.cpick-item { padding: .45rem .75rem; cursor: pointer; line-height: 1.25; }
+.cpick-item small { display: block; color: #6c757d; }
+.cpick-item.active, .cpick-item:hover { background: #eef3ff; }
+.cpick-item.sel { font-weight: 600; }
+.cpick-none { color: #6c757d; font-style: italic; border-bottom: 1px solid #eef0f4; }
+.cpick-empty { padding: .45rem .75rem; color: #6c757d; font-size: .875rem; }
+.cpick-input[type=search]::-webkit-search-cancel-button { cursor: pointer; }
+.addr-search .input-group-text { background: #fff; }
+.addr-filled { background-color: #e8f5ee !important; transition: background-color .3s; }

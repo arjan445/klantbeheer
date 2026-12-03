@@ -9,6 +9,7 @@ use App\Models\CustomerModel;
 use App\Models\ProjectCostModel;
 use App\Models\ProjectModel;
 use App\Models\PurchaseDocLineModel;
+use App\Models\QuoteModel;
 use App\Models\SiteModel;
 use App\Models\TimeEntryModel;
 
@@ -117,6 +118,11 @@ class ProjectsController extends BaseController
             'lines'    => $lines,
             'costs'    => model(ProjectCostModel::class)->where('project_id', $project['id'])->orderBy('date', 'DESC')->findAll(),
             'mb'       => new \App\Libraries\Moneybird(),
+            // Nog los: offertes en uren van deze klant zonder project
+            'freeQuotes' => model(QuoteModel::class)->where('customer_id', $project['customer_id'])->where('project_id', null)->orderBy('id', 'DESC')->findAll(100),
+            'freeHours'  => model(TimeEntryModel::class)->select('time_entries.*, sites.name AS site_name')->join('sites', 'sites.id = time_entries.site_id', 'left')
+                ->where('time_entries.customer_id', $project['customer_id'])->where('time_entries.project_id', null)
+                ->orderBy('date', 'DESC')->orderBy('start_time', 'DESC')->findAll(200),
         ], $project['number'] . ' · ' . $project['title']);
     }
 
@@ -156,6 +162,53 @@ class ProjectsController extends BaseController
         model(PurchaseDocLineModel::class)->where('project_id', $project['id'])->set(['project_id' => null, 'project_set_by' => null])->update((int) $lineId);
 
         return $this->back('Inkoopregel losgekoppeld.', 'message', site_url('projecten/' . $project['id'] . '#inkoop'));
+    }
+
+    /** Bestaande offertes/calculaties van de klant aan dit project koppelen */
+    public function linkQuotes($id)
+    {
+        $project = $this->findOr404(ProjectModel::class, $id);
+        $ids     = array_filter(array_map('intval', (array) $this->request->getPost('quote')));
+        $n       = 0;
+        if ($ids) {
+            $model = model(QuoteModel::class);
+            $n     = count($model->select('id')->where('customer_id', $project['customer_id'])->where('project_id', null)->whereIn('id', $ids)->findAll());
+            model(QuoteModel::class)->where('customer_id', $project['customer_id'])->where('project_id', null)->whereIn('id', $ids)
+                ->set(['project_id' => $project['id']])->update();
+        }
+
+        return $this->back($n === 1 ? 'Offerte gekoppeld.' : $n . ' offertes gekoppeld.', 'message', site_url('projecten/' . $project['id'] . '#offertes'));
+    }
+
+    public function unlinkQuote($id, $quoteId)
+    {
+        $project = $this->findOr404(ProjectModel::class, $id);
+        model(QuoteModel::class)->where('project_id', $project['id'])->set(['project_id' => null])->update((int) $quoteId);
+
+        return $this->back('Offerte losgekoppeld van het project (blijft bestaan onder de klant).', 'message', site_url('projecten/' . $project['id'] . '#offertes'));
+    }
+
+    /** Bestaande uren van de klant aan dit project koppelen */
+    public function linkHours($id)
+    {
+        $project = $this->findOr404(ProjectModel::class, $id);
+        $ids     = array_filter(array_map('intval', (array) $this->request->getPost('entry')));
+        $n       = 0;
+        if ($ids) {
+            $n = count(model(TimeEntryModel::class)->select('id')->where('customer_id', $project['customer_id'])->where('project_id', null)->whereIn('id', $ids)->findAll());
+            model(TimeEntryModel::class)->where('customer_id', $project['customer_id'])->where('project_id', null)->whereIn('id', $ids)
+                ->set(['project_id' => $project['id']])->update();
+        }
+
+        return $this->back($n . ' urenregel' . ($n === 1 ? '' : 's') . ' gekoppeld.', 'message', site_url('projecten/' . $project['id'] . '#uren'));
+    }
+
+    public function unlinkHours($id, $entryId)
+    {
+        $project = $this->findOr404(ProjectModel::class, $id);
+        model(TimeEntryModel::class)->where('project_id', $project['id'])->set(['project_id' => null])->update((int) $entryId);
+
+        return $this->back('Uren losgekoppeld van het project.', 'message', site_url('projecten/' . $project['id'] . '#uren'));
     }
 
     public function settings()
