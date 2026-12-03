@@ -24,6 +24,17 @@ if (! function_exists('datum')) {
     }
 }
 
+if (! function_exists('maand_naam')) {
+    /** 2026-11 -> november 2026 */
+    function maand_naam(string $ym): string
+    {
+        $n = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+        [$y, $m] = array_map('intval', explode('-', $ym) + [1 => 1]);
+
+        return ($n[$m - 1] ?? '') . ' ' . $y;
+    }
+}
+
 if (! function_exists('aantal')) {
     /** 3.00 -> 3, 2.50 -> 2,5 */
     function aantal($qty): string

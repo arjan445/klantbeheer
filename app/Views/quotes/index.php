@@ -28,7 +28,7 @@ $manage = user_can('billing.manage');
             <td><a href="<?= site_url('offertes/' . $q['id']) ?>"><?= (int) $q['id'] ?></a></td>
             <td data-order="<?= esc($q['created_at']) ?>"><?= datum($q['created_at']) ?></td>
             <td><a href="<?= site_url('klanten/' . $q['customer_id']) ?>"><?= esc($q['customer_name']) ?></a></td>
-            <td><a href="<?= site_url('offertes/' . $q['id']) ?>" class="fw-semibold"><?= esc($q['title']) ?></a></td>
+            <td><a href="<?= site_url('offertes/' . $q['id']) ?>" class="fw-semibold"><?= esc($q['title']) ?></a><?= ($q['kind'] ?? '') === 'calculatie' ? ' <span class="badge text-bg-warning">calculatie</span>' : '' ?><?= $q['project_number'] ? ' <a href="' . site_url('projecten/' . $q['project_id']) . '" class="badge text-bg-light text-decoration-none">' . esc($q['project_number']) . '</a>' : '' ?></td>
             <td class="text-end"><?= euro($q['totals']['sell']) ?></td>
             <td class="text-end km-hide"><?= euro($q['totals']['margin']) ?><?= $q['totals']['pct'] !== null ? ' <span class="small text-muted">' . $q['totals']['pct'] . '%</span>' : '' ?></td>
             <td class="text-end"><?= $q['totals']['labor'] > 0 ? euro($q['totals']['labor']) : '' ?></td>

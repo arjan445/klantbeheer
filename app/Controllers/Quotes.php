@@ -61,8 +61,8 @@ class Quotes extends BaseController
     public function index()
     {
         $status = $this->request->getGet('status');
-        $model  = model(QuoteModel::class)->select('quotes.*, customers.name AS customer_name')
-            ->join('customers', 'customers.id = quotes.customer_id')->orderBy('quotes.id', 'DESC');
+        $model  = model(QuoteModel::class)->select('quotes.*, customers.name AS customer_name, projects.number AS project_number')
+            ->join('customers', 'customers.id = quotes.customer_id')->join('projects', 'projects.id = quotes.project_id', 'left')->orderBy('quotes.id', 'DESC');
         if ($status && isset(self::STATUSES[$status])) {
             $model->where('quotes.status', $status);
         }
@@ -84,16 +84,27 @@ class Quotes extends BaseController
     public function create()
     {
         $customers = model(CustomerModel::class)->where('active', 1)->where('internal', 0)->orderBy('name')->findAll();
+        // Vanuit een project: offerte of interne calculatie, klant ligt vast
+        $project = null;
+        if ($pid = (int) ($this->request->getGet('project') ?: $this->request->getPost('project_id'))) {
+            $project = model(\App\Models\ProjectModel::class)->find($pid);
+        }
+        $kind  = ($this->request->getGet('soort') ?: $this->request->getPost('kind')) === 'calculatie' ? 'calculatie' : 'offerte';
+        $title = $kind === 'calculatie' ? 'Nieuwe calculatie' : 'Nieuwe offerte';
+        $view  = ['customers' => $customers, 'customerId' => $project['customer_id'] ?? $this->request->getGet('klant'), 'project' => $project, 'kind' => $kind];
 
         if (! $this->request->is('post')) {
-            return $this->page('quotes/create', ['customers' => $customers, 'customerId' => $this->request->getGet('klant')], 'Nieuwe offerte');
+            return $this->page('quotes/create', $view, $title);
         }
 
         $post = $this->request->getPost(['customer_id', 'title']);
-        if (! $this->validateData($post, ['customer_id' => 'required|is_not_unique[customers.id]', 'title' => 'required|max_length[255]'])) {
-            return $this->page('quotes/create', ['customers' => $customers, 'customerId' => $post['customer_id'], 'validation' => true], 'Nieuwe offerte');
+        if ($project) {
+            $post['customer_id'] = $project['customer_id'];
         }
-        $id = model(QuoteModel::class)->insert($post + ['status' => 'concept', 'user_id' => auth()->id()]);
+        if (! $this->validateData($post, ['customer_id' => 'required|is_not_unique[customers.id]', 'title' => 'required|max_length[255]'])) {
+            return $this->page('quotes/create', ['customerId' => $post['customer_id'], 'validation' => true] + $view, $title);
+        }
+        $id = model(QuoteModel::class)->insert($post + ['status' => 'concept', 'user_id' => auth()->id(), 'project_id' => $project['id'] ?? null, 'kind' => $kind]);
 
         return redirect()->to(site_url('offertes/' . $id));
     }
@@ -114,6 +125,7 @@ class Quotes extends BaseController
 
         return $this->page('quotes/edit', [
             'quote'     => $quote,
+            'project'   => $quote['project_id'] ? model(\App\Models\ProjectModel::class)->find($quote['project_id']) : null,
             'customer'  => model(CustomerModel::class)->find($quote['customer_id']),
             'lines'     => $lines,
             'sites'     => model(SiteModel::class)->where('customer_id', $quote['customer_id'])->orderBy('name')->findAll(),
@@ -223,6 +235,9 @@ class Quotes extends BaseController
         $customer = model(CustomerModel::class)->find($quote['customer_id']);
         $lines    = model(QuoteLineModel::class)->where('quote_id', $id)->orderBy('sort')->findAll();
 
+        if (($quote['kind'] ?? 'offerte') === 'calculatie') {
+            return $this->back('Een calculatie is intern en gaat niet naar Moneybird. Maak er eerst een offerte van.', 'error', site_url('offertes/' . $id));
+        }
         if (empty($customer['moneybird_contact_id'])) {
             return $this->back('Deze klant is nog niet gekoppeld aan een Moneybird-contact.', 'error', site_url('offertes/' . $id));
         }
@@ -460,19 +475,23 @@ class Quotes extends BaseController
     public function copy($id)
     {
         $quote = $this->findOr404(QuoteModel::class, $id);
+        $kind  = in_array($this->request->getPost('kind'), ['offerte', 'calculatie'], true) ? $this->request->getPost('kind') : ($quote['kind'] ?? 'offerte');
+        $other = $this->request->getPost('customer_id') && (int) $this->request->getPost('customer_id') !== (int) $quote['customer_id'];
         $new   = model(QuoteModel::class)->insert([
             'customer_id' => $this->request->getPost('customer_id') ?: $quote['customer_id'],
-            'title'       => $quote['title'] . ' (kopie)',
+            'title'       => $kind !== ($quote['kind'] ?? 'offerte') ? $quote['title'] : $quote['title'] . ' (kopie)',
             'notes'       => $quote['notes'],
             'status'      => 'concept',
             'user_id'     => auth()->id(),
+            'project_id'  => $other ? null : $quote['project_id'], // zelfde project, tenzij naar een andere klant
+            'kind'        => $kind,
         ]);
         foreach (model(QuoteLineModel::class)->where('quote_id', $id)->orderBy('sort')->findAll() as $l) {
             unset($l['id']);
             model(QuoteLineModel::class)->insert(['quote_id' => $new] + $l);
         }
 
-        return $this->back('Kopie gemaakt.', 'message', site_url('offertes/' . $new));
+        return $this->back($kind === 'offerte' && ($quote['kind'] ?? 'offerte') === 'calculatie' ? 'Offerte gemaakt van de calculatie.' : 'Kopie gemaakt.', 'message', site_url('offertes/' . $new));
     }
 
     /** Prijzen van catalogusregels opnieuw ophalen uit de actuele catalogus */

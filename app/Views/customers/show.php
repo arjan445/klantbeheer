@@ -192,6 +192,27 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
 </div></div>
 <?php endif ?>
 
+<?php if (isset($projects)) : ?>
+<div class="card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-kanban"></i> Projecten</span>
+        <?php if (user_can('billing.manage')) : ?><a href="<?= site_url('projecten/nieuw?klant=' . $c['id']) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Project</a><?php endif ?>
+    </div>
+    <?php if ($projects === []) : ?>
+        <div class="card-body text-muted small">Geen projecten. Een project bundelt offertes, calculaties, uren en inkoop voor de nacalculatie.</div>
+    <?php else : ?>
+    <ul class="list-group list-group-flush">
+        <?php foreach ($projects as $p) : [$sl, $sc] = \App\Libraries\Projects::STATUSES[$p['status']] ?? [$p['status'], 'secondary']; ?>
+        <li class="list-group-item"><a href="<?= site_url('projecten/' . $p['id']) ?>" class="d-flex justify-content-between gap-2 text-reset text-decoration-none">
+            <span><span class="fw-semibold"><?= esc($p['number']) ?></span> · <?= esc($p['title']) ?></span>
+            <span class="badge text-bg-<?= $sc ?> align-self-center"><?= esc($sl) ?></span>
+        </a></li>
+        <?php endforeach ?>
+    </ul>
+    <?php endif ?>
+</div>
+<?php endif ?>
+
 <?php if (isset($hours)) : ?>
 <div class="card mt-3">
     <div class="card-header d-flex justify-content-between align-items-center">

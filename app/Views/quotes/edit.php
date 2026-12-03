@@ -3,19 +3,30 @@ use App\Controllers\Quotes;
 [$stLabel, $stColor] = Quotes::STATUSES[$quote['status']] ?? [$quote['status'], 'secondary'];
 $manage = user_can('billing.manage');
 ?>
+<?php $project ??= null; $isCalc = ($quote['kind'] ?? 'offerte') === 'calculatie'; ?>
+<?php if ($project) : ?>
+<a href="<?= site_url('projecten/' . $project['id']) ?>" class="small text-muted"><i class="bi bi-arrow-left"></i> Project <?= esc($project['number']) ?></a>
+<?php else : ?>
 <a href="<?= site_url('offertes') ?>" class="small text-muted"><i class="bi bi-arrow-left"></i> Offertes</a>
+<?php endif ?>
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
-        <h3 class="mb-0 h4-sm">Offerte #<?= (int) $quote['id'] ?> <span class="badge text-bg-<?= $stColor ?> fs-6 align-middle"><?= esc($stLabel) ?></span></h3>
+        <h3 class="mb-0 h4-sm"><?= $isCalc ? 'Calculatie' : 'Offerte' ?> #<?= (int) $quote['id'] ?> <?php if ($isCalc) : ?><span class="badge text-bg-warning fs-6 align-middle">intern</span><?php else : ?><span class="badge text-bg-<?= $stColor ?> fs-6 align-middle"><?= esc($stLabel) ?></span><?php endif ?></h3>
         <div class="text-muted"><a href="<?= site_url('klanten/' . $customer['id']) ?>"><?= esc($customer['name']) ?></a> · <?= datum($quote['created_at']) ?>
+            <?php if ($project) : ?>· <a href="<?= site_url('projecten/' . $project['id']) ?>"><i class="bi bi-kanban"></i> <?= esc($project['number']) ?></a><?php endif ?>
             <?php if ($quote['moneybird_estimate_id'] && $mb->configured()) : ?>· <a href="<?= esc($mb->estimateUrl($quote['moneybird_estimate_id']), 'attr') ?>" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Moneybird<?= $quote['moneybird_number'] ? ' ' . esc($quote['moneybird_number']) : '' ?></a><?php endif ?></div>
     </div>
     <?php if ($manage) : ?>
     <div class="d-flex gap-2 flex-wrap">
+        <?php if ($isCalc) : ?>
+        <form method="post" action="<?= site_url('offertes/' . $quote['id'] . '/kopie') ?>"><?= csrf_field() ?><input type="hidden" name="kind" value="offerte">
+            <button class="btn btn-sm btn-primary" title="Nieuwe offerte met dezelfde regels, in hetzelfde project"><i class="bi bi-file-earmark-arrow-up"></i> Maak offerte hiervan</button></form>
+        <?php else : ?>
         <form method="post" action="<?= site_url('offertes/' . $quote['id'] . '/status') ?>" class="d-flex gap-1"><?= csrf_field() ?>
             <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
                 <?php foreach (Quotes::STATUSES as $k => [$label]) : ?><option value="<?= $k ?>" <?= $quote['status'] === $k ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach ?>
             </select></form>
+        <?php endif ?>
         <?php if ($quote['status'] === 'geaccepteerd' && user_can('vault.manage')) : ?>
         <a href="<?= site_url('offertes/' . $quote['id'] . '/apparaten') ?>" class="btn btn-sm btn-success"><i class="bi bi-hdd-network"></i> Apparaten aanmaken</a>
         <?php endif ?>
@@ -79,11 +90,13 @@ $manage = user_can('billing.manage');
         <div class="quote-actions d-flex gap-2 flex-wrap">
             <span class="d-md-none me-auto align-self-center fw-semibold" id="t-sell-bar"></span>
             <button class="btn btn-primary" name="after" value=""><i class="bi bi-check2"></i> Opslaan</button>
+            <?php if (! $isCalc) : ?>
             <button class="btn btn-outline-primary" name="after" value="moneybird" <?= $canMb ? '' : 'disabled' ?>
                 onclick="return confirm('<?= $linked ? 'Opslaan en de gekoppelde offerte in Moneybird bijwerken?' : 'Opslaan en als conceptofferte aanmaken in Moneybird?' ?>')">
                 <i class="bi bi-send"></i> <?= $linked ? 'Opslaan &amp; bijwerken in Moneybird' : 'Opslaan &amp; naar Moneybird' ?></button>
+            <?php endif ?>
         </div>
-        <?php if (! $customer['moneybird_contact_id']) : ?><div class="small text-warning mt-2"><i class="bi bi-exclamation-circle"></i> Klant is niet gekoppeld aan Moneybird. <a href="<?= site_url('klanten/' . $customer['id'] . '/bewerken') ?>">Koppelen</a></div><?php endif ?>
+        <?php if (! $isCalc && ! $customer['moneybird_contact_id']) : ?><div class="small text-warning mt-2"><i class="bi bi-exclamation-circle"></i> Klant is niet gekoppeld aan Moneybird. <a href="<?= site_url('klanten/' . $customer['id'] . '/bewerken') ?>">Koppelen</a></div><?php endif ?>
         <?php if ($linked) : ?>
             <div class="small text-muted mt-2"><i class="bi bi-link-45deg"></i> Gekoppeld aan Moneybird-offerte<?= $quote['moneybird_number'] ? ' ' . esc($quote['moneybird_number']) : '' ?>. Bijwerken vervangt de regels in díe offerte; het nummer blijft gelijk.
                 <?php if ($canMb) : ?><button class="btn btn-link btn-sm p-0 align-baseline" name="after" value="moneybird_new" onclick="return confirm('Een extra, nieuwe offerte aanmaken in Moneybird (de oude blijft bestaan)?')">Toch als nieuwe offerte</button><?php endif ?></div>

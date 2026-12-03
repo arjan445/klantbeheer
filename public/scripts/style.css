@@ -375,3 +375,21 @@ body:has(.scan-bar:not(.d-none)) { padding-bottom: 90px; }
 .ph-delta { font-size: .75rem; font-weight: 600; margin-left: .25rem; }
 .ph-delta.bad { color: #dc3545; } .ph-delta.good { color: #198754; }
 .mg-years td, .mg-years th { white-space: nowrap; }
+
+/* Projecten / nacalculatie / inkoop */
+.nc-table th:first-child, .nc-table td:first-child { padding-left: 1rem; }
+.nc-table th:last-child, .nc-table td:last-child { padding-right: 1rem; }
+.nc-table tbody td, .nc-table tbody th { font-variant-numeric: tabular-nums; }
+.nc-table .nc-total th { border-top: 2px solid #adb5bd; background: #f8f9fb; }
+.pj-table td { font-variant-numeric: tabular-nums; }
+.pd-doc { padding: .6rem 0; border-bottom: 1px solid #eef0f4; }
+.pd-doc:last-child { border-bottom: 0; }
+.pd-line { padding: .15rem 0 .15rem 1rem; color: #495057; }
+.pc-select { max-width: 360px; }
+.nc-table td.text-end, .nc-table th.text-end { white-space: nowrap; }
+@media (max-width: 575.98px) {
+  .nc-table { font-size: .8rem; }
+  .nc-table th:first-child, .nc-table td:first-child { padding-left: .6rem; }
+  .nc-table th:last-child, .nc-table td:last-child { padding-right: .6rem; }
+  .nc-table td .small, .nc-table th .small { display: none; }
+}

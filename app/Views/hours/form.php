@@ -24,6 +24,10 @@ $cust = (int) $v('customer_id');
             <select name="site_id" id="site" class="form-select"></select>
             <div class="form-text" id="site-addr"></div>
         </div>
+        <div class="col-md-6" id="project-wrap">
+            <label class="form-label small mb-1">Project</label>
+            <select name="project_id" id="project" class="form-select"></select>
+        </div>
         <div class="col-12 col-md-4">
             <label class="form-label small mb-1">Datum</label>
             <input type="date" name="date" class="form-control" value="<?= esc($v('date'), 'attr') ?>" required>
@@ -92,7 +96,21 @@ $cust = (int) $v('customer_id');
         addr.textContent = s ? (s.addr || 'Let op: deze locatie heeft geen adres, dan kunnen er geen kilometers berekend worden.') : '';
         addr.classList.toggle('text-danger', !!s && !s.addr);
     };
-    cust.addEventListener('change', () => { current = ''; fill(); });
+    // Projecten van deze klant (lopende eerst)
+    const projects = <?= json_encode($projects ?? [], JSON_UNESCAPED_UNICODE) ?>;
+    const proj = document.getElementById('project'), projWrap = document.getElementById('project-wrap');
+    let curProject = <?= json_encode((string) ($v('project_id') ?? '')) ?>;
+    const fillProjects = () => {
+        const list = projects[cust.value] || [];
+        proj.innerHTML = '';
+        proj.add(new Option('— geen project —', ''));
+        list.forEach(p => proj.add(new Option(p.number + ' · ' + p.title + (p.status !== 'lopend' ? ' (' + p.status + ')' : ''), p.id)));
+        if (list.some(p => String(p.id) === String(curProject))) proj.value = curProject;
+        else if (list.filter(p => p.status === 'lopend').length === 1 && !curProject) proj.value = list.find(p => p.status === 'lopend').id;
+        projWrap.classList.toggle('d-none', list.length === 0);
+    };
+    cust.addEventListener('change', () => { current = ''; curProject = ''; fill(); fillProjects(); });
+    fillProjects();
     site.addEventListener('change', showAddr);
     fill();
 
