@@ -153,9 +153,10 @@
         sync();
         sel.addEventListener('change', () => { if (document.activeElement !== input) sync(); });
 
-        let items = [], active = -1;
+        let items = [], active = -1, lastQ = null;
         const options = () => Array.from(sel.options).filter(o => !o.disabled && !o.hidden);
         function render(q) {
+            lastQ = q;
             const nq = norm(q), words = nq ? nq.split(' ') : [];
             const res = [];
             options().forEach((o, i) => {
@@ -205,6 +206,8 @@
                 active = Math.max(0, Math.min(items.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
                 mark();
             } else if (e.key === 'Enter') {
+                // Nog niet (opnieuw) gezocht voor wat er nu staat, bijv. heel snel getypt: nu zoeken
+                if (input.value !== label() && lastQ !== input.value) { render(input.value); open(); }
                 if (wrap.classList.contains('open') && active >= 0 && items[active]) { e.preventDefault(); choose(items[active].o.value); }
             } else if (e.key === 'Escape') { sync(); close(); }
         });

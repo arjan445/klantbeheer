@@ -9,7 +9,7 @@ class TimeEntryModel extends Model
     protected $table         = 'time_entries';
     protected $returnType    = 'array';
     protected $useTimestamps = true;
-    protected $allowedFields = ['customer_id', 'site_id', 'date', 'start_time', 'end_time', 'pause_minutes', 'description', 'billable', 'travel', 'moneybird_id', 'sync_error', 'user_id', 'project_id'];
+    protected $allowedFields = ['customer_id', 'site_id', 'date', 'start_time', 'end_time', 'pause_minutes', 'description', 'billable', 'travel', 'moneybird_id', 'sync_error', 'user_id', 'project_id', 'invoice_id'];
 
     /** Netto minuten (stop - start - pauze) */
     public static function minutes(array $e): int

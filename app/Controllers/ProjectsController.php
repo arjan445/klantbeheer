@@ -118,6 +118,7 @@ class ProjectsController extends BaseController
             'lines'    => $lines,
             'costs'    => model(ProjectCostModel::class)->where('project_id', $project['id'])->orderBy('date', 'DESC')->findAll(),
             'mb'       => new \App\Libraries\Moneybird(),
+            'invoices' => \App\Libraries\Invoices::invoicedForProject((int) $project['id']),
             // Nog los: offertes en uren van deze klant zonder project
             'freeQuotes' => model(QuoteModel::class)->where('customer_id', $project['customer_id'])->where('project_id', null)->orderBy('id', 'DESC')->findAll(100),
             'freeHours'  => model(TimeEntryModel::class)->select('time_entries.*, sites.name AS site_name')->join('sites', 'sites.id = time_entries.site_id', 'left')

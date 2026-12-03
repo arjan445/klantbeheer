@@ -192,6 +192,27 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
 </div></div>
 <?php endif ?>
 
+<?php if (isset($custInvoices)) : $openSum = 0.0; foreach ($custInvoices as $ci) { if ($ci['status'] === 'open') { $openSum += \App\Libraries\Invoices::openAmount($ci); } } ?>
+<div class="card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-receipt"></i> Facturen<?= $openSum > 0.004 ? ' <span class="badge text-bg-primary">' . euro($openSum) . ' open</span>' : '' ?></span>
+        <?php if (user_can('billing.manage')) : ?><a href="<?= site_url('facturen/nieuw?klant=' . $c['id']) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Factuur</a><?php endif ?>
+    </div>
+    <?php if ($custInvoices === []) : ?>
+        <div class="card-body text-muted small">Nog geen facturen in klantbeheer.</div>
+    <?php else : ?>
+    <ul class="list-group list-group-flush">
+        <?php foreach ($custInvoices as $ci) : [$il, $ic] = \App\Libraries\Invoices::STATUSES[$ci['status']] ?? [$ci['status'], 'secondary']; $late = \App\Libraries\Invoices::isOverdue($ci); ?>
+        <li class="list-group-item"><a href="<?= site_url('facturen/' . $ci['id']) ?>" class="d-flex justify-content-between gap-2 text-reset text-decoration-none">
+            <span><span class="fw-semibold"><?= $ci['number'] ? esc($ci['number']) : 'concept' ?></span><?= $ci['invoice_date'] ? ' <span class="text-muted small">· ' . datum($ci['invoice_date']) . '</span>' : '' ?> · <?= esc($ci['title']) ?></span>
+            <span class="text-nowrap"><?= euro($ci['total_incl']) ?> <span class="badge text-bg-<?= $late ? 'danger' : $ic ?>"><?= $late ? 'Te laat' : esc($il) ?></span></span>
+        </a></li>
+        <?php endforeach ?>
+    </ul>
+    <?php endif ?>
+</div>
+<?php endif ?>
+
 <?php if (isset($projects)) : ?>
 <div class="card mt-3">
     <div class="card-header d-flex justify-content-between align-items-center">

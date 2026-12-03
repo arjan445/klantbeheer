@@ -28,7 +28,7 @@
 <?php foreach ($byCustomer as $customerId => $group) : ?>
     <?php $total = array_sum(array_map(static fn ($s) => $s['eff_price'] * $s['quantity'], $group['subs'])); ?>
     <form method="post" action="<?= site_url('facturatie/factureren') ?>" class="card mb-3"
-          onsubmit="return confirm(this.method_choice === 'manual' ? 'Markeren als gefactureerd zonder Moneybird-factuur?' : 'Conceptfactuur aanmaken in Moneybird?');">
+          onsubmit="return confirm(this.method_choice === 'manual' ? 'Markeren als gefactureerd zonder factuur?' : (this.method_choice === 'crm' ? 'Conceptfactuur aanmaken in klantbeheer?' : 'Conceptfactuur aanmaken in Moneybird?'));">
         <?= csrf_field() ?>
         <input type="hidden" name="customer_id" value="<?= (int) $customerId ?>">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -59,11 +59,13 @@
         </div>
         <?php if (user_can('billing.manage')) : ?>
         <div class="card-footer bg-white d-flex gap-2 justify-content-end flex-wrap">
-            <?php if (! $group['moneybird']) : ?>
+            <?php $crm = ($mode ?? 'moneybird') === 'crm'; ?>
+            <?php if (! $crm && ! $group['moneybird']) : ?>
                 <span class="text-warning small me-auto align-self-center"><i class="bi bi-exclamation-circle"></i> Klant niet gekoppeld aan Moneybird. <a href="<?= site_url('klanten/' . $customerId . '/bewerken') ?>">Koppelen</a></span>
             <?php endif ?>
             <button name="method" value="manual" class="btn btn-sm btn-outline-secondary" onclick="this.form.method_choice='manual'">Markeer als gefactureerd</button>
-            <button name="method" value="moneybird" class="btn btn-sm btn-primary" onclick="this.form.method_choice='moneybird'" <?= $group['moneybird'] && $mb->configured() ? '' : 'disabled' ?>><i class="bi bi-receipt"></i> Conceptfactuur in Moneybird</button>
+            <button name="method" value="moneybird" class="btn btn-sm <?= $crm ? 'btn-outline-primary' : 'btn-primary' ?>" onclick="this.form.method_choice='moneybird'" <?= $group['moneybird'] && $mb->configured() ? '' : 'disabled' ?>><i class="bi bi-receipt"></i> Concept in Moneybird</button>
+            <button name="method" value="crm" class="btn btn-sm <?= $crm ? 'btn-primary' : 'btn-outline-primary' ?>" onclick="this.form.method_choice='crm'"><i class="bi bi-file-earmark-text"></i> Factuur in klantbeheer</button>
         </div>
         <?php endif ?>
     </form>

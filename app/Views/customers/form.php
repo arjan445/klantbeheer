@@ -7,6 +7,8 @@
         <div class="col-md-6"><label class="form-label">Contactpersoon</label><input name="contact_name" class="form-control" value="<?= esc($c['contact_name'] ?? '') ?>"></div>
         <div class="col-md-6"><label class="form-label">E-mail</label><input name="email" type="email" class="form-control" value="<?= esc($c['email'] ?? '') ?>"></div>
         <div class="col-md-6"><label class="form-label">Telefoon</label><input name="phone" class="form-control" value="<?= esc($c['phone'] ?? '') ?>"></div>
+        <div class="col-md-6"><label class="form-label">Factuur-e-mail <span class="small text-muted fw-normal">(leeg = e-mail hierboven)</span></label><input name="invoice_email" class="form-control" value="<?= esc($c['invoice_email'] ?? '') ?>" placeholder="bijv. administratie@klant.nl; meerdere met ;"></div>
+        <div class="col-md-6"><label class="form-label">Btw-nummer klant <span class="small text-muted fw-normal">(nodig bij btw verlegd)</span></label><input name="vat_number" class="form-control mono" value="<?= esc($c['vat_number'] ?? '') ?>" placeholder="NL123456789B01"></div>
         <div class="col-12"><label class="form-label" for="addr-zoek">Adres zoeken</label>
             <div class="input-group addr-search"><span class="input-group-text"><i class="bi bi-search"></i></span>
                 <div class="cpick flex-grow-1"><input id="addr-zoek" type="search" class="form-control rounded-start-0" autocomplete="off" placeholder="Typ postcode + huisnummer (5954NK 30) of straat en plaats" data-address-search="<?= esc(rtrim((string) env('pdok.baseURL', 'https://api.pdok.nl'), '/'), 'attr') ?>"></div></div>

@@ -38,6 +38,20 @@ $manage = user_can('billing.manage');
                 <?php foreach (Quotes::STATUSES as $k => [$label]) : ?><option value="<?= $k ?>" <?= $quote['status'] === $k ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach ?>
             </select></form>
         <?php endif ?>
+        <?php if (! $isCalc && $quote['status'] === 'geaccepteerd' && \App\Libraries\Invoices::ready()) : $invd = \App\Libraries\Invoices::invoicedForQuote((int) $quote['id']); ?>
+        <div class="dropdown">
+            <button class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside"><i class="bi bi-receipt"></i> Factuur maken</button>
+            <div class="dropdown-menu dropdown-menu-end p-3 q-invoice">
+                <?php if ($invd != 0) : ?><div class="small text-muted mb-2">Al gefactureerd: <?= euro($invd) ?> van <?= euro($totals['sell']) ?></div><?php endif ?>
+                <form method="post" action="<?= site_url('facturen/offerte/' . $quote['id']) ?>"><?= csrf_field() ?>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="volledig" id="qm1" <?= $invd == 0 ? 'checked' : '' ?>><label class="form-check-label" for="qm1">Volledig, met alle offerteregels</label></div>
+                    <div class="form-check d-flex align-items-center gap-2"><input class="form-check-input" type="radio" name="mode" value="termijn" id="qm2" <?= $invd != 0 ? 'checked' : '' ?>><label class="form-check-label" for="qm2">Termijn van</label>
+                        <div class="input-group input-group-sm" style="width:90px"><input name="percent" class="form-control" value="<?= $invd != 0 && $totals['sell'] > 0 ? max(1, round(100 - $invd / $totals['sell'] * 100)) : 50 ?>" inputmode="decimal" onfocus="document.getElementById('qm2').checked=true"><span class="input-group-text">%</span></div></div>
+                    <button class="btn btn-sm btn-primary w-100 mt-2">Conceptfactuur maken</button>
+                </form>
+            </div>
+        </div>
+        <?php endif ?>
         <?php if ($quote['status'] === 'geaccepteerd' && user_can('vault.manage')) : ?>
         <a href="<?= site_url('offertes/' . $quote['id'] . '/apparaten') ?>" class="btn btn-sm btn-success"><i class="bi bi-hdd-network"></i> Apparaten aanmaken</a>
         <?php endif ?>

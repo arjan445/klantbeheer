@@ -91,12 +91,14 @@ class Billing
      * Factureert de gegeven abonnementen van één klant.
      *
      * @param list<int> $subscriptionIds
-     * @param bool      $viaMoneybird  false = alleen als gefactureerd markeren (handmatig)
+     * @param string    $method  moneybird (concept in Moneybird) | crm (eigen conceptfactuur) | manual (alleen markeren)
      *
-     * @return array{count:int, total:float, invoice_id:?string}
+     * @return array{count:int, total:float, invoice_id:?string, crm_id:?int}
      */
-    public static function invoice(int $customerId, array $subscriptionIds, bool $viaMoneybird = true): array
+    public static function invoice(int $customerId, array $subscriptionIds, string|bool $method = 'moneybird'): array
     {
+        $method       = $method === true ? 'moneybird' : ($method === false ? 'manual' : $method);
+        $viaMoneybird = $method === 'moneybird';
         $customer = model(CustomerModel::class)->find($customerId);
         if ($customer === null) {
             throw new RuntimeException('Klant niet gevonden.');
@@ -146,6 +148,20 @@ class Billing
         PriceHistory::sync('auto');
         $db = db_connect();
         $db->transStart();
+        $crmId = null;
+        if ($method === 'crm') {
+            $crmId = Invoices::create($customerId, ['title' => 'Abonnementen'], array_map(static fn ($l) => [
+                'description'  => $l['description'],
+                'quantity'     => $l['amount'],
+                'price'        => $l['price'],
+                'vat_code'     => '21',
+                'cost_price'   => $l['sub']['eff_purchase'] !== null ? round((float) $l['sub']['eff_purchase'], 2) : null,
+                'source'       => 'abonnement',
+                'source_id'    => $l['sub']['id'],
+                'period_start' => $l['start'],
+                'period_end'   => $l['end'],
+            ], $lines));
+        }
         foreach ($lines as $line) {
             $sub = $line['sub'];
             model(InvoiceLineModel::class)->insert([
@@ -157,8 +173,9 @@ class Billing
                 'quantity'             => $line['amount'],
                 'price'                => $line['price'],
                 'total'                => round($line['price'] * $line['amount'], 2),
-                'method'               => $viaMoneybird ? 'moneybird' : 'manual',
+                'method'               => $method,
                 'moneybird_invoice_id' => $invoiceId,
+                'invoice_id'           => $crmId,
                 'user_id'              => auth()->id(),
                 // Inkoop van dit moment: de marge van deze regel blijft vaststaan
                 'service_id'           => $sub['service_id'],
@@ -172,6 +189,6 @@ class Billing
         }
         $db->transComplete();
 
-        return ['count' => count($lines), 'total' => $total, 'invoice_id' => $invoiceId];
+        return ['count' => count($lines), 'total' => $total, 'invoice_id' => $invoiceId, 'crm_id' => $crmId];
     }
 }

@@ -12,7 +12,7 @@ use App\Models\SubscriptionModel;
 
 class Customers extends BaseController
 {
-    private const FIELDS = ['name', 'contact_name', 'email', 'phone', 'address', 'zipcode', 'city', 'moneybird_contact_id', 'notes'];
+    private const FIELDS = ['name', 'contact_name', 'email', 'phone', 'address', 'zipcode', 'city', 'moneybird_contact_id', 'notes', 'vat_number', 'invoice_email'];
 
     private const RULES = [
         'name'                 => 'required|max_length[255]',
@@ -92,6 +92,10 @@ class Customers extends BaseController
 
         $data['todos'] = model(\App\Models\TodoModel::class)->open((int) $id);
 
+        if (user_can('billing.view') && \App\Libraries\Invoices::ready()) {
+            $data['custInvoices'] = model(\App\Models\InvoiceModel::class)->where('customer_id', $id)
+                ->orderBy('invoice_date IS NULL', 'DESC', false)->orderBy('invoice_date', 'DESC')->orderBy('id', 'DESC')->findAll(15);
+        }
         if (user_can('billing.view')) {
             $data['projects'] = model(\App\Models\ProjectModel::class)->where('customer_id', $id)
                 ->orderBy("CASE WHEN status IN ('offerte','lopend','opgeleverd') THEN 0 ELSE 1 END", '', false)->orderBy('number', 'DESC')->findAll(20);
