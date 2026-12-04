@@ -22,7 +22,8 @@ class Maintenance extends BaseController
         'netwerk'     => ['klantbeheer:netwerk', 'UniFi en UISP ophalen', '*/5 * * * *', 'elke 5 minuten'],
         'herinnering' => ['klantbeheer:herinnering', 'Mail met abonnementen die gefactureerd moeten worden', '0 7 * * 1', 'maandag 07:00'],
         'wimood'      => ['klantbeheer:wimood', 'Wimood-producten en inkoopprijzen', '20 3 * * *', 'elke nacht 03:20'],
-        'inkoop'      => ['klantbeheer:inkoop', 'Inkoopfacturen en bonnetjes uit Moneybird', '15 * * * *', 'elk uur'],
+        'inkoop'      => ['klantbeheer:inkoop', 'Inkoop: Moneybird, inkoopmailbox en AI-herkenning', '15 * * * *', 'elk uur'],
+        'bank'        => ['klantbeheer:bank', 'Bankmutaties uit bunq ophalen en koppelen', '25 * * * *', 'elk uur'],
         'facturen'    => ['klantbeheer:facturen', 'Betalingsherinneringen voor verlopen facturen', '40 9 * * *', 'dagelijks 09:40'],
     ];
 

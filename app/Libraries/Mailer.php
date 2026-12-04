@@ -113,7 +113,7 @@ class Mailer
 
     private static ?array $token = null;
 
-    private static function graphToken(array $s): string
+    public static function graphToken(array $s): string
     {
         if (self::$token !== null && self::$token['exp'] > time() + 60) {
             return self::$token['value'];

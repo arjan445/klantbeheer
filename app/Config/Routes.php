@@ -159,6 +159,29 @@ $routes->group('inkoop', ['filter' => 'can:billing.view'], static function ($rou
     $routes->post('ophalen', [\App\Controllers\PurchasesController::class, 'import'], ['filter' => 'can:billing.manage']);
     $routes->post('koppelen', [\App\Controllers\PurchasesController::class, 'assign'], ['filter' => 'can:billing.manage']);
     $routes->post('grootboeken', [\App\Controllers\PurchasesController::class, 'ledgers'], ['filter' => 'can:billing.manage']);
+    $d = \App\Controllers\PurchaseDocsController::class;
+    $m = ['filter' => 'can:billing.manage'];
+    $routes->post('upload', [$d, 'upload'], $m);
+    $routes->match(['GET', 'POST'], 'instellingen', [$d, 'settings'], $m);
+    $routes->post('rekeningen', [$d, 'ledgerAccounts'], $m);
+    $routes->get('document/(:num)', [$d, 'show/$1']);
+    $routes->post('document/(:num)', [$d, 'save/$1'], $m);
+    $routes->get('document/(:num)/bestand', [$d, 'file/$1']);
+    $routes->post('document/(:num)/herkennen', [$d, 'recognize/$1'], $m);
+    $routes->post('document/(:num)/terug', [$d, 'unbook/$1'], $m);
+    $routes->post('document/(:num)/verwijderen', [$d, 'delete/$1'], $m);
+});
+
+// Bank (bunq, alleen lezen)
+$routes->group('bank', ['filter' => 'can:billing.view'], static function ($routes) {
+    $c = \App\Controllers\BankController::class;
+    $m = ['filter' => 'can:billing.manage'];
+    $routes->get('/', [$c, 'index']);
+    $routes->post('ophalen', [$c, 'sync'], $m);
+    $routes->match(['GET', 'POST'], 'instellingen', [$c, 'settings'], $m);
+    $routes->post('(:num)/koppelen', [$c, 'link/$1'], $m);
+    $routes->post('(:num)/negeren', [$c, 'ignore/$1'], $m);
+    $routes->post('(:num)/los', [$c, 'unlink/$1'], $m);
 });
 
 $routes->group('offertes', ['filter' => 'can:billing.view'], static function ($routes) {
