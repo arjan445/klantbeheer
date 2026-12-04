@@ -11,6 +11,7 @@ $tabs = [
     'journaal'     => ['boekhouding/journaal', 'Journaal'],
     'openstaand'   => ['boekhouding/openstaand', 'Openstaand'],
     'export'       => ['boekhouding/export', 'Export'],
+    'import'       => ['boekhouding/import', 'Import'],
     'instellingen' => ['boekhouding/instellingen', 'Instellingen'],
 ];
 ?>

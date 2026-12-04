@@ -223,6 +223,62 @@ class Moneybird
         return $this->request('GET', 'documents/' . $type, ['filter' => 'period:' . $period . ',state:all', 'page' => $page, 'per_page' => 100]);
     }
 
+    // ------------------------------------------------------------------ import (alleen lezen)
+
+    /** Alle btw-tarieven (verkoop, inkoop, memoriaal) */
+    public function allTaxRates(): array
+    {
+        return $this->request('GET', 'tax_rates', ['per_page' => 100]);
+    }
+
+    /** Verkoopfacturen in een periode (factuurdatum), één pagina; concepten zitten er ook in */
+    public function salesInvoices(string $period, int $page = 1): array
+    {
+        return $this->request('GET', 'sales_invoices', ['filter' => 'period:' . $period . ',state:all', 'page' => $page, 'per_page' => 100]);
+    }
+
+    /** Memoriaalboekingen in een periode, één pagina */
+    public function generalJournals(string $period, int $page = 1): array
+    {
+        return $this->request('GET', 'documents/general_journal_documents', ['filter' => 'period:' . $period, 'page' => $page, 'per_page' => 100]);
+    }
+
+    public function financialAccounts(): array
+    {
+        return $this->request('GET', 'financial_accounts');
+    }
+
+    /** Bankmutaties in een periode: eerst de ID's, dan per 100 de volledige mutaties */
+    public function financialMutations(string $period): array
+    {
+        $ids = array_map(static fn ($r) => (string) $r['id'], $this->request('GET', 'financial_mutations/synchronization', ['filter' => 'period:' . $period]));
+        $out = [];
+        foreach (array_chunk($ids, 100) as $chunk) {
+            $out = array_merge($out, $this->request('POST', 'financial_mutations/synchronization', null, ['ids' => $chunk]));
+        }
+
+        return $out;
+    }
+
+    /** PDF van een verkoopfactuur (Moneybird stuurt door naar een tijdelijke downloadlink) */
+    public function salesInvoicePdf(string $id): string
+    {
+        $url = rtrim((string) (env('moneybird.apiURL') ?: 'https://moneybird.com/api/v2'), '/') . '/' . rawurlencode($this->administrationId) . '/sales_invoices/' . rawurlencode($id) . '/download_pdf.json';
+        $res = \Config\Services::curlrequest([], null, null, false)->get($url, [
+            'headers' => ['Authorization' => 'Bearer ' . $this->token], 'http_errors' => false, 'timeout' => 60, 'allow_redirects' => false,
+        ]);
+        if (in_array($res->getStatusCode(), [301, 302, 303, 307], true) && ($loc = $res->getHeaderLine('Location')) !== '') {
+            // Tijdelijke downloadlink: zonder onze sleutel ophalen
+            $res = \Config\Services::curlrequest([], null, null, false)->get($loc, ['http_errors' => false, 'timeout' => 60]);
+        }
+        $body = (string) $res->getBody();
+        if ($res->getStatusCode() >= 300 || ! str_starts_with($body, '%PDF')) {
+            throw new RuntimeException('PDF ophalen mislukt (' . $res->getStatusCode() . ').');
+        }
+
+        return $body;
+    }
+
     public function purchaseUrl(string $type, string $id): string
     {
         return 'https://moneybird.com/' . rawurlencode($this->administrationId) . '/documents/' . ($type === 'receipt' ? 'receipts' : 'purchase_invoices') . '/' . rawurlencode($id);

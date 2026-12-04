@@ -341,6 +341,65 @@ class AccountingController extends BaseController
         return $this->page('accounting/export', $this->common('export', ['year' => $year]), 'Export');
     }
 
+    // ------------------------------------------------------------------ import uit Moneybird
+
+    public function import()
+    {
+        if ($r = $this->prepare()) {
+            return $r;
+        }
+        $begin = model(JournalEntryModel::class)->where('journal', 'begin')->orderBy('date')->findAll();
+
+        return $this->page('accounting/import', $this->common('import', [
+            'mbOk'     => (new \App\Libraries\Moneybird())->configured(),
+            'ready'    => db_connect()->tableExists('mb_journal_docs'),
+            'begin'    => $begin,
+            'counts'   => db_connect()->tableExists('mb_journal_docs') ? [
+                'verkoop'   => model(InvoiceModel::class)->like('external_id', 'mb:', 'after')->countAllResults(),
+                'inkoop'    => model(PurchaseDocModel::class)->where('source', 'moneybird')->countAllResults(),
+                'memoriaal' => model(\App\Models\MbJournalDocModel::class)->countAllResults(),
+                'bank'      => model(\App\Models\BankTransactionModel::class)->like('external_id', 'mb', 'after')->countAllResults(),
+                'pdf'       => model(InvoiceModel::class)->like('external_id', 'mb:', 'after')->where('pdf_path', null)->countAllResults(),
+            ] : [],
+        ]), 'Import uit Moneybird');
+    }
+
+    /** Eén importstap (JSON), zodat elke stap binnen de tijd blijft */
+    public function importStep($step)
+    {
+        $from = (string) $this->request->getPost('from');
+        $to   = (string) $this->request->getPost('to');
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $to) || $from > $to) {
+            return $this->response->setStatusCode(400)->setJSON(['error' => 'Kies een geldige periode.']);
+        }
+        if (! db_connect()->tableExists('mb_journal_docs')) {
+            return $this->response->setStatusCode(400)->setJSON(['error' => 'Draai eerst migratie 000029.']);
+        }
+        @set_time_limit(600);
+        try {
+            if ($step === 'voorbereiden' && $this->request->getPost('start') && $from < Journal::start()) {
+                if (Journal::lockedUntil() !== null) {
+                    throw new \RuntimeException('De startdatum kan niet meer vervroegd worden: er is al een btw-aangifte vastgelegd.');
+                }
+                Setting::set('journal.start', $from);
+            }
+            $r = match ($step) {
+                'voorbereiden' => \App\Libraries\MoneybirdImport::prepare(),
+                'verkoop'      => \App\Libraries\MoneybirdImport::sales($from, $to),
+                'inkoop'       => \App\Libraries\MoneybirdImport::purchases($from, $to),
+                'memoriaal'    => \App\Libraries\MoneybirdImport::journals($from, $to),
+                'bank'         => \App\Libraries\MoneybirdImport::bank($from, $to),
+                'pdf'          => \App\Libraries\MoneybirdImport::pdfs(25),
+                'journaal'     => Journal::sync(),
+                default        => throw new \RuntimeException('Onbekende stap.'),
+            };
+        } catch (Throwable $e) {
+            return $this->response->setStatusCode(500)->setJSON(['error' => $e->getMessage()]);
+        }
+
+        return $this->response->setJSON(['ok' => true, 'result' => $r]);
+    }
+
     // ------------------------------------------------------------------ instellingen
 
     public function settings()
@@ -372,7 +431,19 @@ class AccountingController extends BaseController
 
             return $this->back('Instellingen opgeslagen en journaal bijgewerkt.', 'message', site_url('boekhouding/instellingen'));
         }
-        $mbLedgers = db_connect()->query('SELECT ledger_id, ledger_name, COUNT(*) AS n FROM ' . db_connect()->prefixTable('purchase_doc_lines') . " WHERE ledger_id IS NOT NULL AND ledger_id NOT LIKE 'gb:%' GROUP BY ledger_id, ledger_name ORDER BY ledger_name")->getResultArray();
+        $mbLedgers = [];
+        foreach (db_connect()->query('SELECT ledger_id, ledger_name, COUNT(*) AS n FROM ' . db_connect()->prefixTable('purchase_doc_lines') . " WHERE ledger_id IS NOT NULL AND ledger_id NOT LIKE 'gb:%' GROUP BY ledger_id, ledger_name ORDER BY ledger_name")->getResultArray() as $l) {
+            $mbLedgers[$l['ledger_id']] = ['ledger_id' => $l['ledger_id'], 'ledger_name' => $l['ledger_name'], 'n' => (int) $l['n']];
+        }
+        // Alle grootboeken uit Moneybird (na de import), met wat er geraden wordt
+        foreach (json_decode((string) Setting::get('mb.ledgers', '{}'), true) ?: [] as $id => $l) {
+            $mbLedgers[$id] ??= ['ledger_id' => (string) $id, 'ledger_name' => trim($l['code'] . ' ' . $l['name']), 'n' => 0];
+        }
+        foreach ($mbLedgers as $id => &$l) {
+            $l['guess'] = \App\Libraries\MoneybirdImport::guessLedger((string) $id, '4990');
+        }
+        unset($l);
+        uasort($mbLedgers, static fn ($a, $b) => strcmp((string) $a['ledger_name'], (string) $b['ledger_name']));
 
         return $this->page('accounting/settings', $this->common('instellingen', [
             'acc'       => Ledgers::all(),

@@ -189,6 +189,8 @@ $routes->group('boekhouding', ['filter' => 'can:billing.view'], static function 
     $routes->get('openstaand', [$c, 'open']);
     $routes->get('export', [$c, 'export']);
     $routes->match(['GET', 'POST'], 'instellingen', [$c, 'settings'], $m);
+    $routes->get('import', [$c, 'import'], $m);
+    $routes->post('import/(:segment)', [$c, 'importStep/$1'], $m);
 });
 
 // Bank (bunq, alleen lezen)
