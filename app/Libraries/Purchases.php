@@ -110,6 +110,9 @@ class Purchases
                         'total_incl'    => isset($d['total_price_incl_tax']) ? (float) $d['total_price_incl_tax'] : null,
                         'state'         => $d['state'] ?? null,
                     ];
+                    if ($row['total_incl'] !== null && $row['total_excl'] !== null && db_connect()->fieldExists('total_vat', 'purchase_docs')) {
+                        $row['total_vat'] = round($row['total_incl'] - $row['total_excl'], 2);
+                    }
                     $db->transStart();
                     $existing = $docs->where('source', 'moneybird')->where('external_id', $row['external_id'])->first();
                     if ($existing) {
@@ -120,6 +123,7 @@ class Purchases
                         $out['new']++;
                     }
                     $out['docs']++;
+                    self::moneybirdPayment($docId, $d);
 
                     $have = [];
                     foreach ($lines->where('doc_id', $docId)->findAll() as $l) {
@@ -143,6 +147,9 @@ class Purchases
                             'ledger_id'   => $lid,
                             'ledger_name' => $lid !== null ? mb_substr($ledgers[$lid] ?? '', 0, 150) ?: null : null,
                         ];
+                        if ($vc = MoneybirdImport::vatCode(isset($det['tax_rate_id']) ? (string) $det['tax_rate_id'] : null)) {
+                            $l['vat_code'] = $vc;
+                        }
                         if (isset($have[$ext])) {
                             $lines->update($have[$ext]['id'], $l); // project blijft staan
                         } else {
@@ -167,6 +174,33 @@ class Purchases
         Setting::set('purchase.importedAt', date('Y-m-d H:i:s'));
 
         return $out;
+    }
+
+    /**
+     * Betaling van een Moneybird-inkoopdocument zonder bankmutatie (contant, privé, ...) overnemen.
+     * Betalingen via de bank komen met de bankimport; een bunq-koppeling blijft altijd staan.
+     */
+    private static function moneybirdPayment(int $docId, array $d): void
+    {
+        if (! db_connect()->fieldExists('paid_ref', 'purchase_docs')) {
+            return;
+        }
+        $doc = model(PurchaseDocModel::class)->find($docId);
+        if (! $doc || in_array($doc['paid_method'], ['bunq', 'mbbank'], true)) {
+            return;
+        }
+        $manual = array_values(array_filter($d['payments'] ?? [], static fn ($p) => empty($p['financial_mutation_id'])));
+        if ($manual === []) {
+            return;
+        }
+        $p      = end($manual);
+        $method = match ((string) ($p['manual_payment_action'] ?? '')) {
+            'private_payment' => 'prive', 'cash_payment' => 'contant', default => null,
+        };
+        if ($method === null) {
+            return; // handmatig "betaald" via de bank: de bankmutatie (bunq of import) koppelt hem
+        }
+        model(PurchaseDocModel::class)->update($docId, ['paid_at' => substr((string) $p['payment_date'], 0, 10), 'paid_total' => $doc['total_incl'], 'paid_method' => $method, 'paid_ref' => 'mb:' . $p['id']]);
     }
 
     /** Voor de geplande taak: laatste 3 maanden bijwerken */

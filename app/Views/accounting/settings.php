@@ -35,13 +35,13 @@ $opt = static function (array $acc, ?string $sel, array $cats, bool $empty = tru
 </ul><div class="card-footer bg-white small text-muted">Geef een spaarrekening een eigen rekening (1110), anders lopen de saldi door elkaar.</div></div>
 <?php endif ?>
 
-<?php if ($moneybird && $mbLedgers) : ?>
+<?php if ($mbLedgers) : ?>
 <div class="card mb-3"><div class="card-header">Grootboeken uit Moneybird → eigen rekening</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
     <?php foreach ($mbLedgers as $l) : ?>
     <tr><td class="small"><?= esc($l['ledger_name'] ?: $l['ledger_id']) ?> <span class="text-muted">(<?= (int) $l['n'] ?>)</span></td>
-        <td style="width:320px"><select name="map[<?= esc($l['ledger_id'], 'attr') ?>]" class="form-select form-select-sm"><?= $opt($acc, $map[$l['ledger_id']] ?? null, ['inkoop', 'kosten', 'activa']) ?></select></td></tr>
+        <td style="width:340px"><select name="map[<?= esc($l['ledger_id'], 'attr') ?>]" class="form-select form-select-sm"><?= str_replace('— automatisch —', '— automatisch: ' . esc($l['guess'] . ' ' . ($acc[$l['guess']]['name'] ?? '')) . ' —', $opt($acc, $map[$l['ledger_id']] ?? null, ['inkoop', 'kosten', 'activa', 'passiva', 'omzet'])) ?></select></td></tr>
     <?php endforeach ?>
-</table></div><div class="card-footer bg-white small text-muted">Automatisch = materiaal → 7000, kleinmateriaal → 7010, overig → 4990.</div></div>
+</table></div><div class="card-footer bg-white small text-muted">Automatisch = geraden op nummer en naam (inkoop: materiaal → 7000, kleinmateriaal → 7010). Controleer vooral btw-, privé- en bankrekeningen: die bepalen of de balans klopt.</div></div>
 <?php endif ?>
 
 <button class="btn btn-primary mb-4">Opslaan</button>

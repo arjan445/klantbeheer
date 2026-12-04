@@ -37,7 +37,8 @@ class Invoices
         'oninbaar' => ['Oninbaar', 'dark'],
     ];
 
-    public const METHODS = ['bank' => 'Bank', 'bunq' => 'bunq', 'contant' => 'Contant', 'pin' => 'Pin', 'creditnota' => 'Creditnota', 'verrekend' => 'Verrekend'];
+    public const METHODS = ['bank' => 'Bank', 'bunq' => 'bunq', 'contant' => 'Contant', 'pin' => 'Pin', 'creditnota' => 'Creditnota', 'verrekend' => 'Verrekend',
+        'mbbank' => 'Bank (Moneybird)', 'prive' => 'Privé ontvangen', 'afronding' => 'Afronding'];
 
     /** Instellingen met standaardwaarde (Facturen › Instellingen) */
     public const SETTINGS = [
@@ -494,7 +495,11 @@ class Invoices
         $every = max(1, (int) self::setting('invoice.remindEvery'));
         $max   = max(1, (int) self::setting('invoice.remindMax'));
         $sent  = $fail = 0;
-        foreach (model(InvoiceModel::class)->where('status', 'open')->where('kind', 'factuur')->where('due_date <=', date('Y-m-d', strtotime('-' . $after . ' days')))->findAll() as $inv) {
+        $q = model(InvoiceModel::class);
+        if (db_connect()->fieldExists('external_id', 'invoices')) {
+            $q->where('external_id', null); // uit Moneybird: daar herinneren
+        }
+        foreach ($q->where('status', 'open')->where('kind', 'factuur')->where('due_date <=', date('Y-m-d', strtotime('-' . $after . ' days')))->findAll() as $inv) {
             if (self::openAmount($inv) <= 0.004 || (int) $inv['reminders'] >= $max || ! $inv['sent_at']) {
                 continue;
             }

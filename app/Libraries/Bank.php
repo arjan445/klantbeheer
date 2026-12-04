@@ -47,8 +47,12 @@ class Bank
                 $r      = db_connect()->query('SELECT MAX(CAST(external_id AS UNSIGNED)) AS m FROM ' . db_connect()->prefixTable('bank_transactions') . ' WHERE account_id = ?', [$accId])->getRowArray();
                 $lastId = $r['m'] ? (string) $r['m'] : null;
             }
+            $mbUntil = db_connect()->query('SELECT MAX(date) AS d FROM ' . db_connect()->prefixTable('bank_transactions') . " WHERE account_id = ? AND external_id LIKE 'mb%'", [$accId])->getRowArray()['d'] ?? null;
             foreach (Bunq::payments($a['id'], $lastId, $since) as $p) {
                 $ext = (string) $p['id'];
+                if ($mbUntil !== null && substr((string) $p['created'], 0, 10) <= $mbUntil) {
+                    continue; // deze periode komt al uit de Moneybird-import
+                }
                 if (model(BankTransactionModel::class)->where('account_id', $accId)->where('external_id', $ext)->first()) {
                     continue;
                 }

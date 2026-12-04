@@ -178,14 +178,24 @@ class Journal
     {
         $start = self::start();
         $out   = [];
+        // Bankmutaties uit de Moneybird-import (dan boekt de bank de betaling al)
+        $mbMut = [];
+        if (Bank::ready()) {
+            foreach (db_connect()->query('SELECT external_id FROM ' . db_connect()->prefixTable('bank_transactions') . " WHERE external_id LIKE 'mb%'")->getResultArray() as $r) {
+                $mbMut[preg_replace('/^mb(\d+).*$/', '$1', $r['external_id'])] = true;
+            }
+        }
         if (Invoices::ready()) {
             foreach (model(InvoiceModel::class)->where('status !=', 'concept')->where('invoice_date >=', $start)->findAll() as $inv) {
                 $out[] = self::forInvoice($inv);
             }
             foreach (model(InvoicePaymentModel::class)->select('invoice_payments.*, invoices.number, invoices.customer_id, invoices.cust_name')
                 ->join('invoices', 'invoices.id = invoice_payments.invoice_id')
-                ->whereIn('invoice_payments.method', ['bank', 'pin', 'contant'])->where('invoice_payments.date >=', $start)->findAll() as $p) {
-                $acc   = $p['method'] === 'contant' ? self::KAS : self::BANK;
+                ->whereIn('invoice_payments.method', ['bank', 'pin', 'contant', 'prive', 'afronding', 'mbbank'])->where('invoice_payments.date >=', $start)->findAll() as $p) {
+                if ($p['method'] === 'mbbank' && isset($mbMut[substr((string) $p['reference'], 11)])) {
+                    continue; // zit in de geïmporteerde bankmutatie
+                }
+                $acc   = match ($p['method']) { 'contant' => self::KAS, 'prive' => '0910', 'afronding' => self::AFRONDING, default => self::BANK };
                 $out[] = ['journal' => $p['method'] === 'contant' ? 'kas' : 'bank', 'source' => 'ontvangst', 'source_id' => (int) $p['id'], 'date' => $p['date'],
                     'description' => 'Ontvangst factuur ' . $p['number'] . ' ' . $p['cust_name'], 'reference' => $p['number'], 'lines' => [
                         ['account' => $acc, 'amount' => (float) $p['amount']],
@@ -210,7 +220,10 @@ class Journal
             }
             foreach ($docs as $d) {
                 $out[] = self::forPurchase($d, $lines[(int) $d['id']] ?? []);
-                if ($own && $d['paid_at'] && in_array($d['paid_method'], ['kaart', 'bank', 'contant', 'prive'], true) && $d['paid_at'] >= $start) {
+                if ($d['paid_method'] === 'mbbank' && isset($mbMut[(string) ($d['paid_ref'] ?? '')])) {
+                    continue; // betaling zit in de geïmporteerde bankmutatie
+                }
+                if ($own && $d['paid_at'] && in_array($d['paid_method'], ['kaart', 'bank', 'contant', 'prive', 'mbbank'], true) && $d['paid_at'] >= $start) {
                     $acc   = match ($d['paid_method']) { 'contant' => self::KAS, 'prive' => self::PRIVE_STORT, default => self::BANK };
                     $amt   = (float) ($d['paid_total'] ?? $d['total_incl']);
                     $out[] = ['journal' => $d['paid_method'] === 'contant' ? 'kas' : ($d['paid_method'] === 'prive' ? 'memoriaal' : 'bank'), 'source' => 'inkoopbetaling', 'source_id' => (int) $d['id'],
@@ -220,6 +233,16 @@ class Journal
                             ['account' => $acc, 'amount' => -$amt],
                         ]];
                 }
+            }
+        }
+        if (db_connect()->tableExists('mb_journal_docs')) {
+            foreach (model(\App\Models\MbJournalDocModel::class)->where('date >=', $start)->findAll() as $j) {
+                $lines = [];
+                foreach (json_decode((string) $j['entries'], true) ?: [] as $e) {
+                    $lines[] = ['account' => MoneybirdImport::ledgerFor((string) $e['ledger']), 'amount' => round((float) $e['debit'] - (float) $e['credit'], 2), 'description' => $e['description'] ?: null];
+                }
+                $out[] = ['journal' => 'memoriaal', 'source' => 'mbmemoriaal', 'source_id' => (int) $j['id'], 'date' => $j['date'],
+                    'description' => 'Memoriaal (Moneybird)' . ($j['reference'] ? ': ' . $j['reference'] : ''), 'reference' => $j['reference'] ? mb_substr($j['reference'], 0, 60) : null, 'lines' => $lines];
             }
         }
         if (Bank::ready()) {
@@ -312,17 +335,22 @@ class Journal
     /** Moneybird-grootboek → eigen rekening (ingesteld, anders op soort) */
     private static function mapForeignLedger(array $l): string
     {
-        static $map = null;
-        $map ??= json_decode((string) Setting::get('journal.ledgerMap', '{}'), true) ?: [];
-        if ($l['ledger_id'] !== null && isset($map[$l['ledger_id']]) && isset(Ledgers::all(false)[$map[$l['ledger_id']]])) {
-            return $map[$l['ledger_id']];
-        }
-
-        return match (Purchases::kindOf($l['ledger_id'], $l['ledger_name'])) {
+        $byKind = match (Purchases::kindOf($l['ledger_id'], $l['ledger_name'])) {
             'materiaal'      => '7000',
             'kleinmateriaal' => '7010',
             default          => '4990',
         };
+        if ($l['ledger_id'] === null) {
+            return $byKind;
+        }
+        // Ingesteld, of geraden; materiaal/kleinmateriaal volgen de soort uit Inkoop › Grootboeken
+        static $map = null;
+        $map ??= json_decode((string) Setting::get('journal.ledgerMap', '{}'), true) ?: [];
+        if (isset($map[$l['ledger_id']]) && isset(Ledgers::all(false)[$map[$l['ledger_id']]])) {
+            return $map[$l['ledger_id']];
+        }
+
+        return $byKind !== '4990' ? $byKind : MoneybirdImport::ledgerFor((string) $l['ledger_id'], '4990');
     }
 
     private static function forBank(array $t, string $bank): array
@@ -331,7 +359,7 @@ class Journal
         [$counter, $rel] = match ($t['match_type']) {
             'verkoop'   => [self::DEBITEUREN, self::relForInvoice((int) $t['match_id'])],
             'inkoop'    => [self::CREDITEUREN, self::relForPurchase((int) $t['match_id'])],
-            'grootboek' => [$t['ledger_code'] ?: self::VRAAGPOSTEN, null],
+            'grootboek' => [str_starts_with((string) $t['ledger_code'], 'mb:') ? MoneybirdImport::ledgerFor(substr((string) $t['ledger_code'], 3)) : ($t['ledger_code'] ?: self::VRAAGPOSTEN), null],
             'genegeerd' => [$t['suggest_why'] === 'eigen rekening' ? self::KRUIS : self::VRAAGPOSTEN, null],
             default     => [self::VRAAGPOSTEN, null],
         };
