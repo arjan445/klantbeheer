@@ -73,6 +73,7 @@ class BankController extends BaseController
             ],
             'connected' => Bunq::connected(),
             'syncedAt'  => Setting::get('bank.syncedAt'),
+            'ledgers'   => \App\Libraries\Ledgers::all(),
         ], 'Bank');
     }
 
@@ -118,6 +119,19 @@ class BankController extends BaseController
         }
 
         return $this->back('Gemarkeerd als niet te koppelen.', 'message', $this->ret());
+    }
+
+    /** Direct op een grootboekrekening boeken (bankkosten, privé, belastingen, ...) */
+    public function book($id)
+    {
+        $this->findOr404(BankTransactionModel::class, $id);
+        try {
+            Bank::link((int) $id, 'grootboek', 0, 'hand', (string) $this->request->getPost('ledger'));
+        } catch (Throwable $e) {
+            return $this->back($e->getMessage(), 'error', $this->ret());
+        }
+
+        return $this->back('Geboekt op ' . \App\Libraries\Ledgers::label((string) $this->request->getPost('ledger')) . '.', 'message', $this->ret());
     }
 
     public function unlink($id)

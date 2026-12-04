@@ -15,7 +15,7 @@
     <script src="<?= base_url('assets/bootstrap/bootstrap.bundle.min.js') ?>"></script>
     <script src="<?= base_url('assets/datatables/dataTables.min.js') ?>"></script>
     <script src="<?= base_url('assets/datatables/dataTables.bootstrap5.min.js') ?>"></script>
-    <link href="<?= base_url('scripts/style.css?ver=24') ?>" rel="stylesheet">
+    <link href="<?= base_url('scripts/style.css?ver=25') ?>" rel="stylesheet">
     <meta name="base-url" content="<?= esc(site_url(), 'attr') ?>">
     <meta name="csrf-name" content="<?= csrf_token() ?>">
     <meta name="csrf-hash" content="<?= csrf_hash() ?>">
@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </ul>
                 </li>
                 <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle <?= url_is('facturen*') || url_is('inkoop*') || url_is('bank*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Facturen</a>
+                    <a class="nav-link dropdown-toggle <?= url_is('facturen*') || url_is('inkoop*') || url_is('bank*') || url_is('boekhouding*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Facturen</a>
                     <ul class="dropdown-menu">
                         <li><a class="dropdown-item" href="<?= site_url('facturen') ?>"><i class="bi bi-receipt"></i> Verkoopfacturen</a></li>
                         <li><a class="dropdown-item" href="<?= site_url('facturen/uren') ?>"><i class="bi bi-clock"></i> Uren factureren</a></li>
@@ -69,6 +69,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="<?= site_url('inkoop') ?>"><i class="bi bi-box-seam"></i> Inkoop</a></li>
                         <li><a class="dropdown-item" href="<?= site_url('bank') ?>"><i class="bi bi-bank"></i> Bank</a></li>
+                        <li><a class="dropdown-item" href="<?= site_url('boekhouding') ?>"><i class="bi bi-journal-text"></i> Boekhouding</a></li>
+                        <li><a class="dropdown-item" href="<?= site_url('boekhouding/btw') ?>"><i class="bi bi-percent"></i> Btw-aangifte</a></li>
                         <?php if (user_can('billing.manage')) : ?><li><a class="dropdown-item" href="<?= site_url('facturen/instellingen') ?>"><i class="bi bi-gear"></i> Instellingen</a></li><?php endif ?>
                     </ul>
                 </li>

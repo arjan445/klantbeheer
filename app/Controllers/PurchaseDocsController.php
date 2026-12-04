@@ -162,7 +162,7 @@ class PurchaseDocsController extends BaseController
                 'quantity'    => $num($l['quantity'] ?? ''),
                 'price'       => $num($l['price'] ?? ''),
                 'total_excl'  => $tot ?? 0,
-                'vat_code'    => in_array($l['vat_code'] ?? '', ['21', '9', '0', 'verlegd', 'vrij'], true) ? $l['vat_code'] : null,
+                'vat_code'    => in_array($l['vat_code'] ?? '', ['21', '9', '0', 'verlegd', 'eu', 'vrij'], true) ? $l['vat_code'] : null,
                 'ledger_id'   => isset($ledgers[$code]) ? Ledgers::id($code) : null,
                 'ledger_name' => isset($ledgers[$code]) ? Ledgers::label($code) : null,
                 'project_id'  => $pid && isset($valid[$pid]) ? $pid : null,
@@ -220,6 +220,9 @@ class PurchaseDocsController extends BaseController
     public function unbook($id)
     {
         $doc = $this->findOr404(PurchaseDocModel::class, $id);
+        if ($msg = $this->lockedEntry((int) $id)) {
+            return $this->back($msg, 'error', site_url('inkoop/document/' . $id));
+        }
         if ($doc['review'] === 'geboekt') {
             model(PurchaseDocModel::class)->update($id, ['review' => 'herkend', 'booked_at' => null, 'booked_by' => null]);
         }
@@ -246,6 +249,17 @@ class PurchaseDocsController extends BaseController
         }
 
         return $this->back('Document verwijderd.', 'message', site_url('inkoop?tab=postvak'));
+    }
+
+    /** Staat de boeking van dit document in een afgesloten periode? */
+    private function lockedEntry(int $id): ?string
+    {
+        if (! \App\Libraries\Journal::ready()) {
+            return null;
+        }
+        $e = model(\App\Models\JournalEntryModel::class)->where('source', 'inkoop')->where('source_id', $id)->first();
+
+        return $e && \App\Libraries\Journal::isLocked($e['date']) ? 'Dit document is geboekt in een afgesloten periode (t/m ' . datum(\App\Libraries\Journal::lockedUntil()) . ') en kan niet meer terug naar controle. Corrigeer met een memoriaalboeking.' : null;
     }
 
     /** Het originele bestand tonen */

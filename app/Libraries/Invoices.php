@@ -293,6 +293,7 @@ class Invoices
             throw new RuntimeException('Bij btw verlegd moet het btw-nummer van de klant op de factuur. Vul het in bij de klant.');
         }
         $date = $date ?: ($inv['invoice_date'] ?: date('Y-m-d'));
+        Journal::assertOpen($date, 'De factuurdatum');
         $t    = self::totals($items);
         $year = substr($date, 0, 4);
 
