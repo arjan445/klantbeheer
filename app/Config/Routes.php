@@ -190,6 +190,9 @@ $routes->group('boekhouding', ['filter' => 'can:billing.view'], static function 
     $routes->get('export', [$c, 'export']);
     $routes->match(['GET', 'POST'], 'instellingen', [$c, 'settings'], $m);
     $routes->get('import', [$c, 'import'], $m);
+    $routes->get('overstap', [$c, 'switchover']);
+    $routes->post('overstap', [$c, 'switchoverAction'], $m);
+    $routes->post('btw/ingediend', [$c, 'vatFiled'], $m);
     $routes->post('import/(:segment)', [$c, 'importStep/$1'], $m);
 });
 
@@ -214,6 +217,8 @@ $routes->group('offertes', ['filter' => 'can:billing.view'], static function ($r
     $routes->post('(:num)/moneybird', [Quotes::class, 'toMoneybird/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/status', [Quotes::class, 'status/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/project', [Quotes::class, 'setProject/$1'], ['filter' => 'can:billing.manage']);
+    $routes->get('(:num)/pdf', [Quotes::class, 'pdf/$1']);
+    $routes->match(['GET', 'POST'], '(:num)/versturen', [Quotes::class, 'send/$1'], ['filter' => 'can:billing.manage']);
     $routes->match(['GET', 'POST'], '(:num)/apparaten', [Quotes::class, 'devices/$1'], ['filter' => 'can:vault.manage']);
     $routes->post('(:num)/kopie', [Quotes::class, 'copy/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/prijzen', [Quotes::class, 'refreshPrices/$1'], ['filter' => 'can:billing.manage']);
@@ -283,6 +288,10 @@ $routes->group('inkoopfacturen', ['filter' => 'can:vault.view'], static function
 // Beheer
 // Taken (+ openbare iCal-feed met geheime sleutel)
 $routes->get('agenda/(:segment)', [Todos::class, 'ical/$1']);
+// Offerte bekijken en akkoord geven (publiek, met persoonlijke link)
+$routes->get('offerte-bekijken/(:segment)', [\App\Controllers\QuotePortal::class, 'show/$1']);
+$routes->get('offerte-bekijken/(:segment)/pdf', [\App\Controllers\QuotePortal::class, 'pdf/$1']);
+$routes->post('offerte-bekijken/(:segment)', [\App\Controllers\QuotePortal::class, 'answer/$1']);
 $routes->group('taken', static function ($routes) {
     $routes->get('/', [Todos::class, 'index']);
     $routes->post('nieuw', [Todos::class, 'create']);

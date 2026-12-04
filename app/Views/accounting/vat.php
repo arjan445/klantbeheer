@@ -73,6 +73,15 @@ foreach ($quarters as $x) {
     <tr class="acc-total"><td class="fw-semibold">5g</td><td><strong><?= $r['rounded']['5c'] < 0 ? 'Terug te vragen' : 'Te betalen' ?></strong></td><td></td><td class="text-end"><strong><?= $e0(abs($r['rounded']['5c'])) ?></strong></td></tr>
     </tbody>
 </table></div>
+<?php $filedMap = json_decode((string) \App\Libraries\Setting::get('vat.filed', '{}'), true) ?: []; $fq = $filedMap[$q['from']] ?? null; ?>
+<div class="card-footer bg-white small d-flex align-items-center gap-2 flex-wrap">
+    <span>Ingediend bij de Belastingdienst (5g):</span>
+    <form method="post" action="<?= site_url('boekhouding/btw/ingediend') ?>" class="d-flex gap-1 align-items-center"><?= csrf_field() ?><input type="hidden" name="from" value="<?= $q['from'] ?>">
+        <div class="input-group input-group-sm" style="width:150px"><span class="input-group-text">€</span><input name="amount" class="form-control" inputmode="decimal" value="<?= $fq !== null ? esc(number_format($fq, 2, ',', ''), 'attr') : '' ?>" placeholder="te betalen" aria-label="Ingediend bedrag"></div>
+        <button class="btn btn-sm btn-outline-secondary">Opslaan</button></form>
+    <?php if ($fq !== null) : $d = round($r['rounded']['5c'] - $fq, 2); ?><span class="<?= abs($d) <= 1 ? 'text-success' : 'text-danger' ?>"><?= abs($d) <= 1 ? '<i class="bi bi-check2"></i> klopt' : 'verschil ' . euro($d) ?></span><?php endif ?>
+    <span class="text-muted">(negatief = terug)</span>
+</div>
 <div class="card-footer bg-white small text-muted">Bedragen in hele euro's, afgerond in uw voordeel zoals bij de Belastingdienst (exact: te betalen <?= euro($r['5c']) ?>). Rubrieken 1c, 1d, 3 en 4a worden (nog) niet automatisch gevuld; corrigeer die zo nodig in de aangifte zelf.</div>
 </div>
 

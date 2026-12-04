@@ -43,7 +43,9 @@ class InvoicePdf
     {
         $p      = $this->pdf;
         $isCredit = $this->inv['kind'] === 'creditnota';
+        $isQuote  = $this->inv['kind'] === 'offerte';
         $concept  = $this->inv['status'] === 'concept';
+        $label    = $isQuote ? 'Offerte' : ($isCredit ? 'Creditnota' : 'Factuur');
         $logo   = SimplePdf::pngToJpeg(FCPATH . 'img/logo.png');
         $right  = 545;
 
@@ -68,7 +70,7 @@ class InvoicePdf
 
         // Adres klant
         $y = 150;
-        $p->text(self::M, $y - 14, $isCredit ? 'Creditnota voor' : 'Factuur voor', 8, self::MUTED);
+        $p->text(self::M, $y - 14, $label . ' voor', 8, self::MUTED);
         foreach (array_filter([
             [$cust['name'], true],
             [trim((string) $cust['contact']) !== '' && $cust['contact'] !== $cust['name'] ? 't.a.v. ' . $cust['contact'] : '', false],
@@ -80,16 +82,18 @@ class InvoicePdf
         }
 
         // Titel en kenmerken rechts
-        $p->text(330, 150, $isCredit ? 'CREDITNOTA' : 'FACTUUR', 20, self::NAVY, true);
+        $p->text(330, 150, strtoupper($label), 20, self::NAVY, true);
         if ($concept) {
             $p->rect(330, 160, 70, 16, '#fff3cd', '#e0a020', 0.8, 3);
             $p->text(365, 171.5, 'CONCEPT', 8, '#8a5300', true, 'center');
         }
         $meta = [
-            [$isCredit ? 'Creditnotanummer' : 'Factuurnummer', $this->inv['number'] ?: '(volgt bij definitief)'],
+            [$label . 'nummer', $this->inv['number'] ?: ($isQuote ? '(volgt bij versturen)' : '(volgt bij definitief)')],
             ['Datum', $this->inv['invoice_date'] ? datum($this->inv['invoice_date']) : datum(date('Y-m-d'))],
         ];
-        if (! $isCredit) {
+        if ($isQuote) {
+            $meta[] = ['Geldig tot', $this->inv['due_date'] ? datum($this->inv['due_date']) : datum(date('Y-m-d', strtotime('+' . (int) $this->inv['term_days'] . ' days')))];
+        } elseif (! $isCredit) {
             $meta[] = ['Vervaldatum', $this->inv['due_date'] ? datum($this->inv['due_date']) : datum(date('Y-m-d', strtotime('+' . (int) $this->inv['term_days'] . ' days')))];
         }
         $meta[] = ['Klantnummer', (string) $cust['id']];
@@ -183,7 +187,10 @@ class InvoicePdf
         if ($hasVerlegd) {
             $notes[] = [true, 'Btw verlegd' . (! empty($cust['vat']) ? ' naar ' . $cust['vat'] : '') . ' (artikel 12 lid 3 Wet OB).'];
         }
-        if ($isCredit) {
+        if ($isQuote) {
+            $valid   = $this->inv['due_date'] ? datum($this->inv['due_date']) : datum(date('Y-m-d', strtotime('+' . (int) $this->inv['term_days'] . ' days')));
+            $notes[] = [false, 'Deze offerte is geldig tot en met ' . $valid . '. Akkoord? ' . (! empty($this->inv['accept_url']) ? 'Geef het online door via ' . $this->inv['accept_url'] . ' of reageer op de mail.' : 'Laat het ons weten door op de mail te reageren.')];
+        } elseif ($isCredit) {
             $notes[] = [false, 'Dit bedrag wordt verrekend' . ($this->inv['credit_of'] ? ' met de oorspronkelijke factuur' : '') . ' of aan u terugbetaald.'];
         } elseif ($t['incl'] > 0) {
             $due  = $this->inv['due_date'] ? datum($this->inv['due_date']) : datum(date('Y-m-d', strtotime('+' . (int) $this->inv['term_days'] . ' days')));
@@ -228,7 +235,7 @@ class InvoicePdf
         $this->footer();
         $this->pdf->addPage();
         $this->page++;
-        $label = ($this->inv['kind'] === 'creditnota' ? 'Creditnota ' : 'Factuur ') . ($this->inv['number'] ?: '(concept)');
+        $label = (['creditnota' => 'Creditnota ', 'offerte' => 'Offerte '][$this->inv['kind']] ?? 'Factuur ') . ($this->inv['number'] ?: '(concept)');
         $this->pdf->text(self::M, 50, $label, 10, self::NAVY, true);
         $this->pdf->text(545, 50, 'vervolg', 9, self::MUTED, false, 'right');
 

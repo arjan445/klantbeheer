@@ -10,7 +10,8 @@ use Throwable;
 
 /**
  * Kilometers per werkdag: Thuis → klantlocatie(s) in volgorde van starttijd → Thuis,
- * berekend met OpenRouteService, en per dag één memoriaalboeking in Moneybird.
+ * berekend met OpenRouteService, en per dag één memoriaalboeking: in Moneybird, of na de
+ * overstap in de eigen boekhouding (het journaal maakt dan zelf de boeking, source "kilometers").
  */
 class Mileage
 {
@@ -36,9 +37,24 @@ class Mileage
         return (string) Setting::get('km.autoBook', '1') === '1';
     }
 
+    /** Kilometers in de eigen boekhouding (Moneybird uit of niet ingesteld)? */
+    public static function own(): bool
+    {
+        return ! (new Moneybird())->configured() && Journal::ready();
+    }
+
+    /** Eigen rekeningen: kosten (debet) en privé-storting (credit) */
+    public static function ownLedgers(): array
+    {
+        return [(string) Setting::get('km.ownCost', '4610') ?: '4610', (string) Setting::get('km.ownPrivate', Journal::PRIVE_STORT) ?: Journal::PRIVE_STORT];
+    }
+
     /** Klaar om te boeken? Geeft een lijst met wat er nog mist. */
     public static function missing(): array
     {
+        if (self::own()) {
+            return [];
+        }
         $m = [];
         if (! (new Moneybird())->configured()) {
             $m[] = 'Moneybird-koppeling';
@@ -233,7 +249,7 @@ class Mileage
     {
         $want = ((float) $day['km'] > 0 && $day['amount'] > 0) ? self::bookedSig($day) : null;
 
-        return $want !== $day['booked_sig'] || ($want !== null && ! $day['journal_id']);
+        return $want !== $day['booked_sig'] || ($want !== null && ! $day['journal_id'] && ! self::own());
     }
 
     private static function bookedSig(array $day): string
@@ -248,6 +264,14 @@ class Mileage
     public static function book(array $day): array
     {
         $model = model(WorkDayModel::class);
+        if (self::own()) {
+            // Eigen boekhouding: het journaal boekt de dag; een oude Moneybird-boeking wordt vervangen ("x")
+            $jid = $day['journal_id'] && ! str_starts_with((string) $day['journal_id'], 'x') ? 'x' . $day['journal_id'] : $day['journal_id'];
+            $model->update($day['id'], ['journal_id' => $jid, 'booked_sig' => ((float) $day['km'] > 0 && (float) $day['amount'] > 0) ? self::bookedSig($day) : null,
+                'booked_at' => date('Y-m-d H:i:s'), 'error' => null]);
+
+            return $model->find($day['id']);
+        }
         $mb    = new Moneybird();
         try {
             if ((float) $day['km'] <= 0 || (float) $day['amount'] <= 0) {

@@ -39,7 +39,7 @@ $kmFmt  = static fn ($v) => number_format((float) $v, 1, ',', '.');
 </div>
 <?php if ($open > 0 && ! $missing) : ?>
 <form method="post" action="<?= site_url('uren/maand/boeken') ?>" class="mb-3"><?= csrf_field() ?><input type="hidden" name="maand" value="<?= esc($month) ?>">
-    <button class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-arrow-up"></i> <?= $open ?> dag(en) nog boeken in Moneybird</button>
+    <button class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-arrow-up"></i> <?= $open ?> dag(en) nog boeken in <?= Mileage::own() ? 'de eigen boekhouding' : 'Moneybird' ?></button>
 </form>
 <?php endif ?>
 
@@ -102,11 +102,13 @@ $kmFmt  = static fn ($v) => number_format((float) $v, 1, ',', '.');
             </form>
             <span>= <?= euro((float) $day['amount']) ?></span>
             <span class="ms-auto">
-            <?php if ($day['journal_id'] && ! Mileage::needsBooking($day)) : ?>
+            <?php if (Mileage::own() && $day['booked_sig'] && ! Mileage::needsBooking($day)) : ?>
+                <a href="<?= site_url('boekhouding/journaal?dagboek=memoriaal&van=' . $date . '&tot=' . $date) ?>" class="text-success text-decoration-none"><i class="bi bi-journal-check"></i> <?= esc(Mileage::reference($date)) ?></a>
+            <?php elseif ($day['journal_id'] && ! str_starts_with((string) $day['journal_id'], 'x') && ! Mileage::needsBooking($day)) : ?>
                 <a href="<?= esc($mb->journalUrl($day['journal_id']), 'attr') ?>" target="_blank" rel="noopener" class="text-success text-decoration-none"><i class="bi bi-journal-check"></i> <?= esc(Mileage::reference($date)) ?></a>
             <?php elseif ($date <= date('Y-m-d') && ! $missing) : ?>
                 <form method="post" action="<?= site_url('uren/dag/' . $date . '/boeken') ?>" class="d-inline"><?= csrf_field() ?>
-                    <button class="btn btn-sm <?= $day['journal_id'] ? 'btn-warning' : 'btn-outline-primary' ?> py-0"><i class="bi bi-journal-arrow-up"></i> <?= $day['journal_id'] ? 'Gewijzigd, opnieuw boeken' : 'Memoriaal boeken' ?></button></form>
+                    <button class="btn btn-sm <?= ($day['journal_id'] || $day['booked_sig']) ? 'btn-warning' : 'btn-outline-primary' ?> py-0"><i class="bi bi-journal-arrow-up"></i> <?= ($day['journal_id'] || $day['booked_sig']) ? 'Gewijzigd, opnieuw boeken' : 'Memoriaal boeken' ?></button></form>
             <?php endif ?>
             </span>
         </div>

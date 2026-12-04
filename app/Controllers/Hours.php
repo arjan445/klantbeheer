@@ -304,7 +304,8 @@ class Hours extends BaseController
                 throw new \RuntimeException($day['error']);
             }
             $day = Mileage::book($day);
-            $msg = $day['journal_id'] ? 'Memoriaalboeking ' . Mileage::reference($date) . ' staat in Moneybird.' : 'Geen kilometers op deze dag; er staat geen boeking.';
+            $msg = Mileage::own() ? ($day['booked_sig'] ? 'Kilometers ' . Mileage::reference($date) . ' staan in de eigen boekhouding.' : 'Geen kilometers op deze dag; er staat geen boeking.')
+                : ($day['journal_id'] ? 'Memoriaalboeking ' . Mileage::reference($date) . ' staat in Moneybird.' : 'Geen kilometers op deze dag; er staat geen boeking.');
 
             return $this->back($msg, 'message', site_url('uren?maand=' . substr($date, 0, 7) . '#dag-' . $date));
         } catch (Throwable $e) {
@@ -336,7 +337,7 @@ class Hours extends BaseController
                 $errors[] = date('d-m', strtotime($d)) . ': ' . $e->getMessage();
             }
         }
-        $msg = $done . ' dag(en) geboekt in Moneybird.' . ($errors ? ' Fouten: ' . implode(' · ', $errors) : '');
+        $msg = $done . ' dag(en) geboekt in ' . (Mileage::own() ? 'de eigen boekhouding' : 'Moneybird') . '.' . ($errors ? ' Fouten: ' . implode(' · ', $errors) : '');
 
         return $this->back($msg, $errors ? 'error' : 'message', site_url('uren?maand=' . $month));
     }

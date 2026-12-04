@@ -20,7 +20,8 @@ class Quotes extends BaseController
 {
     public const STATUSES = [
         'concept'      => ['Concept', 'secondary'],
-        'moneybird'    => ['In Moneybird', 'primary'],
+        'verstuurd'    => ['Verstuurd', 'primary'],
+        'moneybird'    => ['In Moneybird', 'info'],
         'geaccepteerd' => ['Geaccepteerd', 'success'],
         'afgewezen'    => ['Afgewezen', 'danger'],
     ];
@@ -218,8 +219,53 @@ class Quotes extends BaseController
         if (in_array($post['after'] ?? '', ['moneybird', 'moneybird_new'], true)) {
             return $this->sendToMoneybird((int) $quote['id'], $post['after'] === 'moneybird_new');
         }
+        if (($post['after'] ?? '') === 'versturen') {
+            return redirect()->to(site_url('offertes/' . $quote['id'] . '/versturen'))->with('message', $msg);
+        }
 
         return $this->back($msg, 'message', site_url('offertes/' . $quote['id']));
+    }
+
+    /** Offerte als PDF (voorbeeld, of de verstuurde versie) */
+    public function pdf($id)
+    {
+        $q = $this->findOr404(QuoteModel::class, $id);
+
+        return $this->response->setContentType('application/pdf')
+            ->setHeader('Content-Disposition', ($this->request->getGet('download') ? 'attachment' : 'inline') . '; filename="' . \App\Libraries\QuoteSender::fileName($q) . '"')
+            ->setHeader('Cache-Control', 'private, no-store')->setBody(\App\Libraries\QuoteSender::pdf($q));
+    }
+
+    /** Offerte zelf versturen: mail met PDF en link om online akkoord te geven */
+    public function send($id)
+    {
+        $q = $this->findOr404(QuoteModel::class, $id);
+        if (! \App\Libraries\QuoteSender::ready()) {
+            return $this->back('Draai eerst migratie 000030 (Beheer › Onderhoud).', 'error', site_url('offertes/' . $id));
+        }
+        if ($this->request->is('post')) {
+            try {
+                \App\Libraries\QuoteSender::send((int) $id, \App\Libraries\Invoices::addresses((string) $this->request->getPost('to')), trim((string) $this->request->getPost('subject')), trim((string) $this->request->getPost('body')));
+            } catch (Throwable $e) {
+                return redirect()->back()->withInput()->with('error', 'Versturen mislukt: ' . $e->getMessage());
+            }
+
+            return $this->back('Offerte verstuurd. Je krijgt een mail zodra de klant akkoord geeft of afwijst.', 'message', site_url('offertes/' . $id));
+        }
+        try {
+            $q = \App\Libraries\QuoteSender::prepare((int) $id);
+        } catch (Throwable $e) {
+            return $this->back($e->getMessage(), 'error', site_url('offertes/' . $id));
+        }
+        $c = \App\Libraries\QuoteSender::customer($q);
+
+        return $this->page('quotes/send', [
+            'quote'   => $q,
+            'to'      => old('to') ?? $c['email'],
+            'subject' => old('subject') ?? \App\Libraries\QuoteSender::fill(\App\Libraries\QuoteSender::setting('quote.mailSubject'), $q),
+            'body'    => old('body') ?? \App\Libraries\QuoteSender::fill(\App\Libraries\QuoteSender::setting('quote.mailBody'), $q),
+            'url'     => \App\Libraries\QuoteSender::acceptUrl($q),
+        ], 'Offerte versturen');
     }
 
     public function toMoneybird($id)
@@ -549,7 +595,7 @@ class Quotes extends BaseController
     }
 
     /** Omschrijving voor Moneybird, met "Plaatsing: Kantine, Kantoor (2×)" eronder */
-    private static function describeWithPlacements(array $line): string
+    public static function describeWithPlacements(array $line): string
     {
         $counts = [];
         foreach (self::placements($line) as $p) {
