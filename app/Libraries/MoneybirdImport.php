@@ -252,9 +252,17 @@ class MoneybirdImport
                 'total_excl' => $tot, 'source' => 'moneybird', 'period_start' => self::periodPart($det['period'] ?? null, 0), 'period_end' => self::periodPart($det['period'] ?? null, 1)]);
         }
         // Betalingen
-        $seen = [];
+        $seen  = [];
+        $viaBq = [];
         foreach ($d['payments'] ?? [] as $p) {
             $pext = 'mb:' . $p['id'];
+            $pdat = substr((string) $p['payment_date'], 0, 10);
+            if (! empty($p['financial_mutation_id']) && ($bs = self::bunqStart()) !== null && $pdat >= $bs) {
+                // Na de bunq-start komt deze ontvangst al uit bunq: daar koppelen, niet dubbel boeken
+                $viaBq[] = ['date' => $pdat, 'amount' => round(abs((float) ($p['price'] ?? 0)) * ($incl < 0 ? -1 : 1), 2)];
+
+                continue;
+            }
             $seen[] = $pext;
             $method = ! empty($p['financial_mutation_id']) ? 'mbbank' : match ((string) ($p['manual_payment_action'] ?? '')) {
                 'cash_payment' => 'contant', 'private_payment' => 'prive', 'rounding_error' => 'afronding',
@@ -276,9 +284,63 @@ class MoneybirdImport
         $q->delete();
         model(InvoiceModel::class)->update($id, ['status' => ($d['state'] ?? '') === 'uncollectible' ? 'oninbaar' : 'open']);
         Invoices::refreshPaid($id);
+        foreach ($viaBq as $vp) {
+            if (self::linkBunq($id, $vp['date'], $vp['amount'])) {
+                $out['via bunq gekoppeld'] = ($out['via bunq gekoppeld'] ?? 0) + 1;
+            } else {
+                $out['wacht op bunq'] = ($out['wacht op bunq'] ?? 0) + 1;
+            }
+        }
         $db->transComplete();
 
         return $new;
+    }
+
+    /** Eerste dag met eigen (bunq-)mutaties; vanaf dan is bunq de bron voor de bank */
+    public static function bunqStart(): ?string
+    {
+        static $d = false;
+        if ($d === false) {
+            $d = db_connect()->tableExists('bank_transactions')
+                ? (db_connect()->query('SELECT MIN(date) AS d FROM ' . db_connect()->prefixTable('bank_transactions') . " WHERE external_id NOT LIKE 'mb%'")->getRowArray()['d'] ?? null)
+                : null;
+        }
+
+        return $d;
+    }
+
+    /**
+     * Moneybird zegt "betaald via de bank" na de bunq-start: zoek de bunq-ontvangst (zelfde bedrag,
+     * hooguit 5 dagen ernaast) en koppel die. Al gekoppeld telt ook. Niet gevonden: factuur blijft
+     * open, zodat de bank-koppeling hem later vindt.
+     */
+    private static function linkBunq(int $invoiceId, string $date, float $amount): bool
+    {
+        $m    = model(BankTransactionModel::class);
+        $from = date('Y-m-d', strtotime($date . ' -5 days'));
+        $to   = date('Y-m-d', strtotime($date . ' +5 days'));
+        $done = $m->where('match_type', 'verkoop')->where('match_id', $invoiceId)->notLike('external_id', 'mb', 'after')
+            ->where('date >=', $from)->where('date <=', $to)->where('amount', $amount)->first();
+        if ($done) {
+            return true;
+        }
+        $inv = model(InvoiceModel::class)->find($invoiceId);
+        if (! $inv || $inv['status'] !== 'open' || Invoices::openAmount($inv) + 0.005 < $amount) {
+            return false;
+        }
+        $cands = $m->where('match_type', null)->notLike('external_id', 'mb', 'after')->where('date >=', $from)->where('date <=', $to)->findAll();
+        $cands = array_values(array_filter($cands, static fn ($t) => abs((float) $t['amount'] - $amount) < 0.005));
+        if ($cands === []) {
+            return false;
+        }
+        usort($cands, static fn ($a, $b) => abs(strtotime($a['date']) - strtotime($date)) <=> abs(strtotime($b['date']) - strtotime($date)));
+        try {
+            Bank::link((int) $cands[0]['id'], 'verkoop', $invoiceId, 'auto');
+
+            return true;
+        } catch (Throwable $e) {
+            return false;
+        }
     }
 
     private static function periodPart(?string $p, int $i): ?string

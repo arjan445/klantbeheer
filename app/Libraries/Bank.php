@@ -163,8 +163,15 @@ class Bank
     {
         $amount = -(float) $t['amount'];
         $desc   = self::compact((string) $t['description']);
+        // "Betaald" volgens Moneybird telt niet meer zodra bunq de bank is (parallel draaien):
+        // dan betaalt juist deze bunq-mutatie het document.
+        $bs     = MoneybirdImport::bunqStart();
         $docs   = model(PurchaseDocModel::class)->where('paid_at', null)->where('total_incl IS NOT NULL', null, false)
-            ->groupStart()->where('state', null)->orWhereNotIn('state', ['paid', 'pending_payment'])->groupEnd()->findAll();
+            ->groupStart()->where('state', null)->orWhereNotIn('state', ['paid', 'pending_payment']);
+        if ($bs !== null) {
+            $docs->orWhere('date >=', date('Y-m-d', strtotime($bs . ' -60 days')));
+        }
+        $docs = $docs->groupEnd()->findAll();
         $same = array_values(array_filter($docs, static fn ($d) => abs((float) $d['total_incl'] - $amount) < 0.005));
         foreach ($same as $d) {
             $ref = self::compact((string) $d['reference']);
