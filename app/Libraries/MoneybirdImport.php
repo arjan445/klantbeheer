@@ -2,6 +2,8 @@
 
 namespace App\Libraries;
 
+use App\Models\AssetChangeModel;
+use App\Models\AssetModel;
 use App\Models\BankAccountModel;
 use App\Models\BankTransactionModel;
 use App\Models\CustomerModel;
@@ -9,6 +11,7 @@ use App\Models\InvoiceItemModel;
 use App\Models\InvoiceModel;
 use App\Models\InvoicePaymentModel;
 use App\Models\MbJournalDocModel;
+use App\Models\PurchaseDocLineModel;
 use App\Models\PurchaseDocModel;
 use RuntimeException;
 use Throwable;
@@ -24,7 +27,7 @@ use Throwable;
 class MoneybirdImport
 {
     public const STEPS = ['voorbereiden' => 'Grootboeken en btw-tarieven', 'verkoop' => 'Verkoopfacturen en betalingen', 'inkoop' => 'Inkoopfacturen en bonnetjes',
-        'memoriaal' => 'Memoriaalboekingen', 'bank' => 'Bankmutaties en koppelingen'];
+        'memoriaal' => 'Memoriaalboekingen', 'activa' => 'Bezittingen en afschrijvingen', 'bank' => 'Bankmutaties en koppelingen'];
 
     private static function mb(): Moneybird
     {
@@ -108,6 +111,8 @@ class MoneybirdImport
         $n = mb_strtolower($l['name']);
         // Specifiek vóór algemeen ("bankkosten" vóór "bank", "btw verlegd" vóór "btw")
         $rules = [
+            ['cumulatie', '0200'], ['afschrijving', '4850'], ['boekwinst', '4860'], ['boekverlies', '4860'], ['boekresultaat', '4860'],
+            ['inventaris', '0200'], ['machine', '0200'], ['vervoermiddel', '0300'], ['bedrijfsauto', '0300'],
             ['debiteur', '1300'], ['crediteur', '1600'], ['vorderen', '1500'], ['voorbelasting', '1500'],
             ['aangifte', '1590'], ['afdracht', '1590'], ['belastingdienst', '1590'], ['verlegd', '1520'], ['btw laag', '1511'], ['laag tarief', '1511'],
             ['privé-opname', '0910'], ['prive-opname', '0910'], ['privéopname', '0910'], ['storting', '0920'],
@@ -154,6 +159,93 @@ class MoneybirdImport
         }
 
         return $mbId !== null ? self::guessLedger($mbId, $fallback) : ($fallback ?? Journal::VRAAGPOSTEN);
+    }
+
+    // ------------------------------------------------------------------ bezittingen
+
+    /**
+     * Vaste activa uit Moneybird: bezitting, plan en alle waardeveranderingen (zoals Moneybird ze
+     * boekte). Niet de periode, maar alles: een bezitting loopt over jaren.
+     */
+    public static function assets(): array
+    {
+        if (! Assets::ready()) {
+            throw new RuntimeException('Draai eerst migratie 000031 (Beheer › Onderhoud).');
+        }
+        $mb   = self::mb();
+        $out  = ['bezittingen' => 0, 'nieuw' => 0, 'waardeveranderingen' => 0, 'aan inkoop gekoppeld' => 0];
+        $accs = Assets::balanceAccounts();
+        for ($page = 1; $page <= 20; $page++) {
+            $list = $mb->assets($page);
+            foreach ($list as $x) {
+                if (! array_key_exists('value_changes', $x)) {
+                    $x = $mb->asset((string) $x['id']);
+                }
+                $ext  = 'mb:' . $x['id'];
+                $plan = $x['value_change_plan'] ?? null;
+                $code = isset($x['ledger_account_id']) ? self::ledgerFor((string) $x['ledger_account_id'], '0200') : '0200';
+                $vcs  = $x['value_changes'] ?? [];
+                $sold = (bool) array_filter($vcs, static fn ($v) => ($v['type'] ?? '') === 'divestment');
+                $row  = [
+                    'name' => mb_substr(trim((string) ($x['name'] ?? '')) ?: 'Bezitting', 0, 255), 'external_id' => $ext,
+                    'ledger_code' => isset($accs[$code]) ? $code : '0200', 'cost_code' => Assets::COST,
+                    'purchase_date' => substr((string) $x['purchase_date'], 0, 10),
+                    'purchase_value' => round((float) ($x['calculated_purchase_value'] ?? $x['purchase_value'] ?? 0), 2),
+                    'residual_value' => round((float) ($plan['residual_value'] ?? 0), 2),
+                    'lifespan_months' => $plan && isset($plan['lifespan_in_years']) ? (int) round((float) $plan['lifespan_in_years'] * 12) : null,
+                    'depreciate' => $plan && ($plan['active'] ?? true) !== false ? 1 : 0,
+                    'disposal_date' => ! empty($x['disposal']['date']) ? substr((string) $x['disposal']['date'], 0, 10) : null,
+                    'disposal_reason' => ! empty($x['disposal']) ? ($sold ? 'verkocht' : 'afgedankt') : null,
+                ];
+                foreach ($x['sources'] ?? [] as $s) {
+                    if (! empty($s['detail_id']) && ($l = model(PurchaseDocLineModel::class)->where('external_id', (string) $s['detail_id'])->first())) {
+                        $row['purchase_line_id'] = (int) $l['id'];
+                        $row['purchase_doc_id']  = (int) $l['doc_id'];
+                        $out['aan inkoop gekoppeld']++;
+                        break;
+                    }
+                }
+                $have = model(AssetModel::class)->where('external_id', $ext)->first();
+                if ($have) {
+                    model(AssetModel::class)->update($have['id'], $row);
+                    $id = (int) $have['id'];
+                } else {
+                    $id = (int) model(AssetModel::class)->insert($row);
+                    $out['nieuw']++;
+                }
+                $out['bezittingen']++;
+                // Waardeveranderingen
+                $seen = [];
+                foreach (array_values($vcs) as $i => $v) {
+                    $type = match ((string) ($v['type'] ?? '')) {
+                        'linear' => 'lineair', 'divestment' => 'verkoop', 'full_depreciation' => 'afboeking', default => 'handmatig',
+                    };
+                    $amt  = round((float) ($v['amount'] ?? 0), 2);
+                    $amt  = $type === 'handmatig' ? $amt : -abs($amt);
+                    $date = substr((string) ($v['date'] ?? ''), 0, 10);
+                    $vext = mb_substr('mb:' . (! empty($v['id']) ? $v['id'] : $x['id'] . ':' . $i . ':' . ($v['type'] ?? '') . ':' . $date), 0, 60);
+                    $seen[] = $vext;
+                    $crow = ['asset_id' => $id, 'date' => $date, 'type' => $type, 'amount' => $amt, 'external_id' => $vext, 'external' => ! empty($v['externally_booked']) ? 1 : 0,
+                        'description' => mb_substr(trim((string) ($v['description'] ?? '')) ?: ($type === 'lineair' ? 'Afschrijving ' . substr($date, 5, 2) . '-' . substr($date, 0, 4) : (Assets::TYPES[$type] ?? '')), 0, 255)];
+                    if ($c = model(AssetChangeModel::class)->where('external_id', $vext)->first()) {
+                        model(AssetChangeModel::class)->update($c['id'], $crow);
+                    } else {
+                        model(AssetChangeModel::class)->insert($crow);
+                    }
+                    $out['waardeveranderingen']++;
+                }
+                $q = model(AssetChangeModel::class)->where('asset_id', $id)->where('external_id IS NOT NULL', null, false);
+                if ($seen) {
+                    $q->whereNotIn('external_id', $seen);
+                }
+                $q->delete();
+            }
+            if (count($list) < 100) {
+                break;
+            }
+        }
+
+        return $out;
     }
 
     // ------------------------------------------------------------------ verkoop

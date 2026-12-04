@@ -10,6 +10,7 @@ $tabs = [
     'grootboek'    => ['boekhouding/grootboek', 'Grootboek'],
     'journaal'     => ['boekhouding/journaal', 'Journaal'],
     'openstaand'   => ['boekhouding/openstaand', 'Openstaand'],
+    'bezittingen'  => ['boekhouding/bezittingen', 'Bezittingen'],
     'export'       => ['boekhouding/export', 'Export'],
     'import'       => ['boekhouding/import', 'Import'],
     'overstap'     => ['boekhouding/overstap', 'Overstap'],

@@ -121,6 +121,29 @@ $lineRows = $lines ?: [['id' => '', 'description' => '', 'quantity' => null, 'pr
             <div class="small text-muted mt-2">Materiaal (grootboek <?= esc(implode(', ', array_keys(array_filter($kindOf, static fn ($k) => $k === 'materiaal')))) ?>) hoort op een project; kleinmateriaal en kosten niet.</div>
         </div></div>
 
+        <?php
+        $invest = [];
+        if (\App\Libraries\Assets::ready()) {
+            $bal = \App\Libraries\Assets::balanceAccounts();
+            foreach ($lines as $l) {
+                if (isset($bal[(string) Ledgers::codeOf($l['ledger_id'])])) {
+                    $invest[] = $l;
+                }
+            }
+        }
+        ?>
+        <?php if ($invest) : ?>
+        <div class="card mb-3 border-info"><div class="card-header bg-info-subtle"><i class="bi bi-box-seam"></i> Investering <span class="small text-muted fw-normal">· wordt over meerdere jaren afgeschreven</span></div>
+        <ul class="list-group list-group-flush small">
+            <?php foreach ($invest as $l) : $as = $assets[$l['id']] ?? null; ?>
+            <li class="list-group-item d-flex gap-2 align-items-center flex-wrap"><span class="flex-grow-1"><?= esc($l['description'] ?: '(regel)') ?> · <?= euro($l['total_excl']) ?></span>
+                <?php if ($as) : ?><a href="<?= site_url('boekhouding/bezittingen/' . $as['id']) ?>"><i class="bi bi-check2-circle text-success"></i> Bezitting: <?= esc($as['name']) ?></a>
+                <?php elseif (! $booked) : ?><span class="text-muted">Na het boeken kun je er een bezitting van maken.</span>
+                <?php elseif ($manage) : ?><a href="<?= site_url('boekhouding/bezittingen/nieuw?regel=' . $l['id']) ?>" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Bezitting maken</a><?php endif ?></li>
+            <?php endforeach ?>
+        </ul></div>
+        <?php endif ?>
+
         <div class="card mb-3"><div class="card-body"><div class="row g-2 align-items-end">
             <div class="col-4"><label class="form-label small">Totaal excl.</label><input name="total_excl" class="form-control text-end" inputmode="decimal" value="<?= $money($d['total_excl']) ?>" id="pd-excl" <?= $ro ?>></div>
             <div class="col-4"><label class="form-label small">Btw</label><input name="total_vat" class="form-control text-end" inputmode="decimal" value="<?= $money($d['total_vat']) ?>" <?= $ro ?>></div>

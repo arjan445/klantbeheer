@@ -103,6 +103,9 @@ class Journal
         if (! self::ready()) {
             return ['created' => 0, 'updated' => 0, 'deleted' => 0];
         }
+        if (Assets::ready()) {
+            Assets::regenerateAll(); // afschrijvingen tot vandaag bijwerken
+        }
         $want = [];
         foreach (self::expected() as $e) {
             $want[$e['source'] . ':' . $e['source_id']] = $e;
@@ -268,6 +271,9 @@ class Journal
                 $out[] = ['journal' => 'memoriaal', 'source' => 'mbmemoriaal', 'source_id' => (int) $j['id'], 'date' => $j['date'],
                     'description' => 'Memoriaal (Moneybird)' . ($j['reference'] ? ': ' . $j['reference'] : ''), 'reference' => $j['reference'] ? mb_substr($j['reference'], 0, 60) : null, 'lines' => $lines];
             }
+        }
+        foreach (Assets::entries($start) as $e) {
+            $out[] = $e;
         }
         if (Bank::ready()) {
             $accCode = [];

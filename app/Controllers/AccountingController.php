@@ -234,6 +234,8 @@ class AccountingController extends BaseController
             'inkoop', 'inkoopbetaling' => ($d = model(PurchaseDocModel::class)->find($e['source_id'])) && ($d['review'] ?? null) !== null ? site_url('inkoop/document/' . $d['id']) : site_url('inkoop?tab=alles'),
             'bank'      => site_url('bank?tab=alles'),
             'btw'       => site_url('boekhouding/btw'),
+            'activa'    => ($c = model(\App\Models\AssetChangeModel::class)->find($e['source_id'])) ? site_url('boekhouding/bezittingen/' . $c['asset_id']) : site_url('boekhouding/bezittingen'),
+            'kilometers' => site_url('uren'),
             null        => site_url('boekhouding/memoriaal/' . $e['id']),
             default     => null,
         };
@@ -393,6 +395,11 @@ class AccountingController extends BaseController
         $add('gegevens', 'Beginbalans per ' . datum($start), (bool) $begin, $begin ? 'Ingevoerd.' : 'De eindbalans van het jaar ervoor (van je boekhouder): bank, debiteuren, crediteuren, btw, eigen vermogen.', site_url($begin ? 'boekhouding/memoriaal/' . $begin['id'] : 'boekhouding/memoriaal/nieuw?dagboek=begin'));
         $checked = Setting::get('journal.mapChecked', '') === '1';
         $add('gegevens', 'Grootboekvertaling gecontroleerd', $checked, 'Hoe de Moneybird-grootboeken op eigen rekeningen terechtkomen (vooral btw, privé, bank).', site_url('boekhouding/instellingen'), $checked ? null : 'mapChecked', 'Gecontroleerd');
+        if (\App\Libraries\Assets::ready()) {
+            $unl = \App\Libraries\Assets::unlinkedLines();
+            $nA  = model(\App\Models\AssetModel::class)->countAllResults();
+            $add('gegevens', 'Bezittingen en afschrijving', $unl === [], ($nA ? $nA . ' bezittingen. ' : 'Nog geen bezittingen. ') . ($unl === [] ? 'Alle investeringen staan erin.' : count($unl) . ' investering(en) op een bezittingsrekening zonder bezitting (dus zonder afschrijving).') . ' Bezittingen van vóór de start: boekwaarde in de beginbalans.', site_url('boekhouding/bezittingen'));
+        }
         $vraag = Journal::balances(null, date('Y-m-d'))[Journal::VRAAGPOSTEN]['total'] ?? 0.0;
         $add('gegevens', 'Vraagposten weggewerkt', abs($vraag) < 0.005, abs($vraag) < 0.005 ? 'Niets meer op 2999.' : euro($vraag) . ' aan bankmutaties nog niet verwerkt.', site_url('bank'));
 
@@ -477,6 +484,7 @@ class AccountingController extends BaseController
                 'inkoop'    => model(PurchaseDocModel::class)->where('source', 'moneybird')->countAllResults(),
                 'memoriaal' => model(\App\Models\MbJournalDocModel::class)->countAllResults(),
                 'bank'      => model(\App\Models\BankTransactionModel::class)->like('external_id', 'mb', 'after')->countAllResults(),
+                'activa'    => \App\Libraries\Assets::ready() ? model(\App\Models\AssetModel::class)->where('external_id IS NOT NULL', null, false)->countAllResults() : 0,
                 'pdf'       => model(InvoiceModel::class)->like('external_id', 'mb:', 'after')->where('pdf_path', null)->countAllResults(),
             ] : [],
         ]), 'Import uit Moneybird');
@@ -506,6 +514,7 @@ class AccountingController extends BaseController
                 'verkoop'      => \App\Libraries\MoneybirdImport::sales($from, $to),
                 'inkoop'       => \App\Libraries\MoneybirdImport::purchases($from, $to),
                 'memoriaal'    => \App\Libraries\MoneybirdImport::journals($from, $to),
+                'activa'       => \App\Libraries\MoneybirdImport::assets(),
                 'bank'         => \App\Libraries\MoneybirdImport::bank($from, $to),
                 'pdf'          => \App\Libraries\MoneybirdImport::pdfs(25),
                 'journaal'     => Journal::sync(),

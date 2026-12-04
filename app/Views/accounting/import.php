@@ -15,7 +15,7 @@ $y = (int) date('Y') - 1;
 <div class="card mb-3"><div class="card-header"><i class="bi bi-cloud-download"></i> Periode overnemen uit Moneybird</div><div class="card-body">
     <?php if (! $mbOk) : ?><div class="alert alert-warning small">Moneybird is niet ingesteld.</div><?php endif ?>
     <?php if (! $ready) : ?><div class="alert alert-warning small">Draai eerst migratie 000029 (Beheer › Onderhoud).</div><?php endif ?>
-    <p class="small text-muted">Haalt verkoopfacturen (met betalingen), inkoopfacturen en bonnetjes, memoriaalboekingen en bankmutaties (met hun koppelingen) op. Opnieuw importeren werkt alles bij; niets wordt dubbel. In Moneybird verandert niets.</p>
+    <p class="small text-muted">Haalt verkoopfacturen (met betalingen), inkoopfacturen en bonnetjes, memoriaalboekingen, bezittingen met hun afschrijvingen en bankmutaties (met hun koppelingen) op. Opnieuw importeren werkt alles bij; niets wordt dubbel. In Moneybird verandert niets.</p>
     <?php if ($locked) : ?><div class="alert alert-warning small">Er is al een btw-aangifte vastgelegd (t/m <?= datum($locked) ?>), dus de boekhouding kan niet eerder beginnen dan <?= datum($start) ?>. Je kunt wel importeren, maar alles vóór <?= datum($start) ?> komt dan niet in het journaal. Heropen eerst de aangiftes als je een eerder jaar wilt meenemen.</div><?php endif ?>
     <form id="imp-form" class="row g-2 align-items-end">
         <div class="col-6 col-md-4"><label class="form-label small">Van</label><input type="date" name="from" class="form-control" value="<?= $y ?>-01-01" required></div>
@@ -44,6 +44,7 @@ $y = (int) date('Y') - 1;
     <li class="list-group-item d-flex justify-content-between"><span>Inkoopdocumenten</span><span><?= (int) $counts['inkoop'] ?></span></li>
     <li class="list-group-item d-flex justify-content-between"><span>Memoriaalboekingen</span><span><?= (int) $counts['memoriaal'] ?></span></li>
     <li class="list-group-item d-flex justify-content-between"><span>Bankmutaties (delen)</span><span><?= (int) $counts['bank'] ?></span></li>
+    <li class="list-group-item d-flex justify-content-between"><span>Bezittingen</span><span><a href="<?= site_url('boekhouding/bezittingen') ?>"><?= (int) ($counts['activa'] ?? 0) ?></a></span></li>
 </ul></div>
 <?php endif ?>
 <div class="card mb-3"><div class="card-header">Daarna</div><div class="card-body small">
