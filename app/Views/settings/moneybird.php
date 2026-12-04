@@ -2,7 +2,9 @@
 <div class="row g-3">
     <div class="col-lg-6">
         <div class="card mb-3"><div class="card-header">Verbinding</div><div class="card-body">
-            <?php if (! $mb->configured()) : ?>
+            <?php if (\App\Libraries\Moneybird::switchedOff()) : ?>
+                <div class="alert alert-secondary mb-0"><i class="bi bi-power"></i> Moneybird staat uit in klantbeheer (na de overstap). Aan- of uitzetten bij <a href="<?= site_url('boekhouding/overstap') ?>">Boekhouding › Overstap</a>.</div>
+            <?php elseif (! $mb->configured()) : ?>
                 <div class="alert alert-warning mb-0">Nog niet ingesteld. Zet in <code>.env</code>:<br><code>moneybird.token</code> en <code>moneybird.administrationId</code>.<br>
                 <span class="small">Token aanmaken: Moneybird &gt; Instellingen &gt; Ontwikkelaars &gt; Persoonlijke API-tokens (rechten: Verkoopfacturen, Contacten, Instellingen).</span></div>
             <?php elseif ($error) : ?>

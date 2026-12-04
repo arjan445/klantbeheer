@@ -115,13 +115,17 @@ $manage = user_can('billing.manage');
         <div class="quote-actions d-flex gap-2 flex-wrap">
             <span class="d-md-none me-auto align-self-center fw-semibold" id="t-sell-bar"></span>
             <button class="btn btn-primary" name="after" value=""><i class="bi bi-check2"></i> Opslaan</button>
-            <?php if (! $isCalc) : ?>
+            <?php if (! $isCalc && \App\Libraries\QuoteSender::ready()) : ?>
+            <button class="btn btn-outline-primary" name="after" value="versturen"><i class="bi bi-envelope-paper"></i> Opslaan &amp; versturen</button>
+            <a class="btn btn-outline-secondary" href="<?= site_url('offertes/' . $quote['id'] . '/pdf') ?>" target="_blank" rel="noopener" title="Voorbeeld als PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+            <?php endif ?>
+            <?php if (! $isCalc && $mb->configured()) : ?>
             <button class="btn btn-outline-primary" name="after" value="moneybird" <?= $canMb ? '' : 'disabled' ?>
                 onclick="return confirm('<?= $linked ? 'Opslaan en de gekoppelde offerte in Moneybird bijwerken?' : 'Opslaan en als conceptofferte aanmaken in Moneybird?' ?>')">
                 <i class="bi bi-send"></i> <?= $linked ? 'Opslaan &amp; bijwerken in Moneybird' : 'Opslaan &amp; naar Moneybird' ?></button>
             <?php endif ?>
         </div>
-        <?php if (! $isCalc && ! $customer['moneybird_contact_id']) : ?><div class="small text-warning mt-2"><i class="bi bi-exclamation-circle"></i> Klant is niet gekoppeld aan Moneybird. <a href="<?= site_url('klanten/' . $customer['id'] . '/bewerken') ?>">Koppelen</a></div><?php endif ?>
+        <?php if (! $isCalc && $mb->configured() && ! $customer['moneybird_contact_id']) : ?><div class="small text-warning mt-2"><i class="bi bi-exclamation-circle"></i> Klant is niet gekoppeld aan Moneybird. <a href="<?= site_url('klanten/' . $customer['id'] . '/bewerken') ?>">Koppelen</a></div><?php endif ?>
         <?php if ($linked) : ?>
             <div class="small text-muted mt-2"><i class="bi bi-link-45deg"></i> Gekoppeld aan Moneybird-offerte<?= $quote['moneybird_number'] ? ' ' . esc($quote['moneybird_number']) : '' ?>. Bijwerken vervangt de regels in díe offerte; het nummer blijft gelijk.
                 <?php if ($canMb) : ?><button class="btn btn-link btn-sm p-0 align-baseline" name="after" value="moneybird_new" onclick="return confirm('Een extra, nieuwe offerte aanmaken in Moneybird (de oude blijft bestaan)?')">Toch als nieuwe offerte</button><?php endif ?></div>
@@ -131,6 +135,15 @@ $manage = user_can('billing.manage');
 </div>
 </form>
 <?php if ($manage) : ?>
+<?php if (! empty($quote['sent_at']) || ! empty($quote['answered_at'])) : ?>
+<div class="card mt-3 col-lg-8"><div class="card-body small">
+    <div class="fw-semibold mb-1"><i class="bi bi-envelope-paper"></i> Offerte <?= esc($quote['number']) ?></div>
+    <?php if ($quote['sent_at']) : ?><div>Verstuurd <?= date('d-m-Y H:i', strtotime($quote['sent_at'])) ?> naar <?= esc($quote['sent_to']) ?> · geldig t/m <?= datum($quote['valid_until']) ?><?= $quote['viewed_at'] ? ' · bekeken ' . date('d-m-Y H:i', strtotime($quote['viewed_at'])) : ' · nog niet bekeken' ?></div><?php endif ?>
+    <?php if ($quote['answered_at']) : ?><div class="<?= $quote['status'] === 'geaccepteerd' ? 'text-success' : 'text-danger' ?>"><?= $quote['status'] === 'geaccepteerd' ? 'Online akkoord' : 'Online afgewezen' ?><?= $quote['answered_by'] ? ' door ' . esc($quote['answered_by']) : '' ?> op <?= date('d-m-Y H:i', strtotime($quote['answered_at'])) ?> (IP <?= esc($quote['answer_ip']) ?>)<?= $quote['answer_note'] ? ': “' . esc($quote['answer_note']) . '”' : '' ?></div><?php endif ?>
+    <?php if ($quote['token']) : ?><div class="mt-1"><a href="<?= esc(\App\Libraries\QuoteSender::acceptUrl($quote), 'attr') ?>" target="_blank" rel="noopener">Klantpagina</a> · <a href="<?= site_url('offertes/' . $quote['id'] . '/versturen') ?>">Opnieuw versturen</a></div><?php endif ?>
+</div></div>
+<?php endif ?>
+
 <?= view('quotes/_delete_modal', ['action' => site_url('offertes/' . $quote['id'] . '/verwijderen'), 'linked' => (bool) $quote['moneybird_estimate_id'], 'intro' => 'Offerte #' . $quote['id'] . ' "' . $quote['title'] . '" met alle regels verwijderen?']) ?>
 <?php endif ?>
 

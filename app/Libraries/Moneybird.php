@@ -23,6 +23,18 @@ class Moneybird
 
     public function configured(): bool
     {
+        return $this->token !== '' && $this->administrationId !== '' && ! self::switchedOff();
+    }
+
+    /** Ingesteld, maar bewust uitgezet na de overstap (Beheer › Moneybird) */
+    public static function switchedOff(): bool
+    {
+        return Setting::get('moneybird.off', '') === '1';
+    }
+
+    /** Token en administratie staan in .env (ook als hij uit staat) */
+    public function hasCredentials(): bool
+    {
         return $this->token !== '' && $this->administrationId !== '';
     }
 

@@ -341,6 +341,124 @@ class AccountingController extends BaseController
         return $this->page('accounting/export', $this->common('export', ['year' => $year]), 'Export');
     }
 
+    /** Bij de Belastingdienst ingediend bedrag (5g) per kwartaal, om te vergelijken */
+    public function vatFiled()
+    {
+        $from = (string) $this->request->getPost('from');
+        $raw  = trim((string) $this->request->getPost('amount'));
+        $map  = json_decode((string) Setting::get('vat.filed', '{}'), true) ?: [];
+        if (preg_match('/^\d{4}-\d{2}-01$/', $from)) {
+            if ($raw === '') {
+                unset($map[$from]);
+            } else {
+                $map[$from] = round(InvoicesController::parseNumber($raw), 2);
+            }
+            Setting::set('vat.filed', json_encode($map));
+        }
+
+        return redirect()->to(site_url('boekhouding/btw?jaar=' . substr($from, 0, 4) . '&q=' . (int) ceil((int) substr($from, 5, 2) / 3)));
+    }
+
+    // ------------------------------------------------------------------ overstap
+
+    public function switchover()
+    {
+        if ($r = $this->prepare()) {
+            return $r;
+        }
+        $db    = db_connect();
+        $mb    = new \App\Libraries\Moneybird();
+        $start = Journal::start();
+        $items = [];
+        $add   = static function (string $group, string $title, ?bool $ok, string $detail, ?string $url = null, ?string $action = null, ?string $actionLabel = null) use (&$items) {
+            $items[$group][] = compact('title', 'ok', 'detail', 'url', 'action', 'actionLabel');
+        };
+
+        // 1. Gegevens
+        $mbInv = $db->tableExists('mb_journal_docs') ? $db->query('SELECT COUNT(*) n, MIN(invoice_date) a, MAX(invoice_date) b FROM ' . $db->prefixTable('invoices') . " WHERE external_id LIKE 'mb:%'")->getRowArray() : ['n' => 0];
+        $bankUntil = (string) Setting::get('mb.importedBankUntil', '');
+        $add('gegevens', 'Moneybird-gegevens geïmporteerd', (int) $mbInv['n'] > 0, (int) $mbInv['n'] > 0 ? $mbInv['n'] . ' verkoopfacturen van ' . datum($mbInv['a']) . ' t/m ' . datum($mbInv['b']) . ($bankUntil ? '; bank t/m ' . datum($bankUntil) : '') . '. Importeer tot het moment dat bunq het overneemt.' : 'Nog niets geïmporteerd.', site_url('boekhouding/import'));
+        // bunq sluit aan op de Moneybird-bank?
+        $gaps = [];
+        if (\App\Libraries\Bank::ready()) {
+            foreach ($db->query('SELECT a.name, MAX(CASE WHEN t.external_id LIKE \'mb%\' THEN t.date END) mbd, MIN(CASE WHEN t.external_id NOT LIKE \'mb%\' THEN t.date END) bq FROM ' . $db->prefixTable('bank_accounts') . ' a LEFT JOIN ' . $db->prefixTable('bank_transactions') . ' t ON t.account_id = a.id WHERE a.active = 1 GROUP BY a.id, a.name')->getResultArray() as $r) {
+                $from = $r['mbd'] ? date('Y-m-d', strtotime($r['mbd'] . ' +1 day')) : $start;
+                if ($r['bq'] && $r['bq'] > $from && (strtotime($r['bq']) - strtotime($from)) > 3 * 86400) {
+                    $gaps[] = $r['name'] . ': ' . datum($from) . ' t/m ' . datum(date('Y-m-d', strtotime($r['bq'] . ' -1 day')));
+                }
+            }
+        }
+        $add('gegevens', 'Bank sluit aan (Moneybird → bunq)', $gaps === [], $gaps === [] ? 'Geen gat tussen de bankmutaties uit Moneybird en die uit bunq.' : 'Mutaties ontbreken: ' . implode('; ', $gaps) . '. Importeer die periode uit Moneybird, of haal bij Bank meer dagen terug op.', site_url('boekhouding/import'));
+        $begin = model(JournalEntryModel::class)->where('journal', 'begin')->where('date', $start)->first();
+        $add('gegevens', 'Beginbalans per ' . datum($start), (bool) $begin, $begin ? 'Ingevoerd.' : 'De eindbalans van het jaar ervoor (van je boekhouder): bank, debiteuren, crediteuren, btw, eigen vermogen.', site_url($begin ? 'boekhouding/memoriaal/' . $begin['id'] : 'boekhouding/memoriaal/nieuw?dagboek=begin'));
+        $checked = Setting::get('journal.mapChecked', '') === '1';
+        $add('gegevens', 'Grootboekvertaling gecontroleerd', $checked, 'Hoe de Moneybird-grootboeken op eigen rekeningen terechtkomen (vooral btw, privé, bank).', site_url('boekhouding/instellingen'), $checked ? null : 'mapChecked', 'Gecontroleerd');
+        $vraag = Journal::balances(null, date('Y-m-d'))[Journal::VRAAGPOSTEN]['total'] ?? 0.0;
+        $add('gegevens', 'Vraagposten weggewerkt', abs($vraag) < 0.005, abs($vraag) < 0.005 ? 'Niets meer op 2999.' : euro($vraag) . ' aan bankmutaties nog niet verwerkt.', site_url('bank'));
+
+        // 2. Btw vergelijken en vastleggen
+        $filed = json_decode((string) Setting::get('vat.filed', '{}'), true) ?: [];
+        $done  = array_column(model(VatReturnModel::class)->findAll(), null, 'period_start');
+        for ($y = (int) substr($start, 0, 4); $y <= (int) date('Y'); $y++) {
+            foreach (Journal::quarters($y) as $q) {
+                if ($q['to'] >= date('Y-m-d') || $q['to'] < $start) {
+                    continue;
+                }
+                $ours = isset($done[$q['from']]) ? json_decode($done[$q['from']]['boxes'], true) : Journal::vatReturn($q['from'], $q['to']);
+                $mine = $ours['rounded']['5c'];
+                $f    = $filed[$q['from']] ?? null;
+                $diff = $f === null ? null : round($mine - $f, 2);
+                $ok   = isset($done[$q['from']]) && $f !== null && abs($diff) <= 1;
+                $add('btw', 'Btw ' . Journal::periodLabel($q['from'], $q['to']), $ok,
+                    'Klantbeheer: ' . euro($mine) . ($f !== null ? ' · ingediend: ' . euro($f) . ' · verschil ' . euro($diff) : ' · ingediend bedrag nog invullen') . (isset($done[$q['from']]) ? ' · vastgelegd' : ' · nog niet vastgelegd'),
+                    site_url('boekhouding/btw?jaar=' . $y . '&q=' . $q['q']));
+            }
+        }
+
+        // 3. Zelf doen wat Moneybird deed
+        $co      = Invoices::company();
+        $missing = array_keys(array_filter(['naam' => $co['name'], 'adres' => $co['address'], 'KvK' => $co['kvk'], 'btw-nummer' => $co['vat'], 'IBAN' => $co['iban'], 'e-mail' => $co['email']], static fn ($v) => trim((string) $v) === ''));
+        $add('zelf', 'Bedrijfsgegevens op facturen en offertes', $missing === [], $missing === [] ? 'Compleet.' : 'Nog invullen: ' . implode(', ', $missing) . '.', site_url('facturen/instellingen'));
+        $lastMb = Invoices::ready() ? model(InvoiceModel::class)->like('external_id', 'mb:', 'after')->like('number', date('Y') . '-', 'both')->orderBy('number', 'DESC')->first() : null;
+        $add('zelf', 'Factuurnummering loopt door', true, 'Volgende eigen factuur: ' . Invoices::peekNumber() . ($lastMb ? ' (laatste uit Moneybird: ' . $lastMb['number'] . ')' : '') . '. Pas zo nodig "Volgende nummer" aan.', site_url('facturen/instellingen'));
+        $crm = Invoices::setting('invoice.mode') === 'crm';
+        $add('zelf', 'Abonnementen factureren in klantbeheer', $crm, $crm ? 'De knop "Factuur in klantbeheer" staat voorop bij Facturatie.' : 'Nu nog via Moneybird.', site_url('facturatie'), $crm ? null : 'invoiceMode', 'Overzetten');
+        $hf = (string) Setting::get('invoice.hoursFrom', '');
+        $add('zelf', 'Uren factureren vanuit klantbeheer', $hf !== '', $hf !== '' ? 'Uren vanaf ' . datum($hf) . ' worden hier gefactureerd.' : 'Kies vanaf welke datum uren hier gefactureerd worden (ervoor: via Moneybird).', site_url('facturen/uren'));
+        $add('zelf', 'Offertes zelf versturen met online akkoord', \App\Libraries\QuoteSender::ready() && $co['email'] !== '', 'Knop "Opslaan & versturen" op de offerte; de klant geeft akkoord via een persoonlijke link.', site_url('offertes'));
+        $add('zelf', 'Inkoop zelf binnenhalen', \App\Libraries\ClaudeAi::configured(), (\App\Libraries\ClaudeAi::configured() ? 'AI-herkenning staat aan.' : 'AI-herkenning staat uit.') . (Setting::get('purchase.mailbox', '') ? ' Inkoopmailbox: ' . Setting::get('purchase.mailbox') . '.' : ' Tip: zet een inkoopmailbox op en laat leveranciers daarheen mailen.'), site_url('inkoop/instellingen'));
+        $add('zelf', 'Bank via bunq', \App\Libraries\Bunq::connected(), \App\Libraries\Bunq::connected() ? 'Verbonden; mutaties worden elk uur opgehaald.' : 'Nog niet verbonden.', site_url('bank/instellingen'));
+
+        // 4. Moneybird uitzetten
+        $off = \App\Libraries\Moneybird::switchedOff();
+        $add('uit', 'Moneybird uitzetten in klantbeheer', $off, $off
+            ? 'Uit: geen offertes, uren, kilometers of inkoop meer van/naar Moneybird. Kilometers boekt klantbeheer nu zelf.'
+            : 'Daarna gaat niets meer naar of uit Moneybird: offertes verstuur je zelf, uren en kilometers blijven hier, inkoop komt via het postvak. Terugzetten kan altijd.',
+            null, $off ? 'mbOn' : ($mb->hasCredentials() ? 'mbOff' : null), $off ? 'Weer aanzetten' : 'Moneybird uitzetten');
+        $pdf = Invoices::ready() && $db->fieldExists('external_id', 'invoices') ? model(InvoiceModel::class)->like('external_id', 'mb:', 'after')->where('pdf_path', null)->countAllResults() : 0;
+        $add('uit', 'Archief compleet', $pdf === 0, ($pdf ? $pdf . ' factuur-PDF\'s nog ophalen uit Moneybird. ' : 'Factuur-PDF\'s staan in klantbeheer. ') . 'Download ook per jaar de auditfile (XAF) en bewaar die 7 jaar. Pas daarna Moneybird opzeggen.', site_url($pdf ? 'boekhouding/import' : 'boekhouding/export'));
+
+        return $this->page('accounting/switchover', $this->common('overstap', ['items' => $items, 'off' => $off]), 'Overstap van Moneybird');
+    }
+
+    public function switchoverAction()
+    {
+        $a       = (string) $this->request->getPost('action');
+        $actions = [
+            'mapChecked'  => ['journal.mapChecked', '1', 'Gemarkeerd als gecontroleerd.'],
+            'invoiceMode' => ['invoice.mode', 'crm', 'Abonnementen worden voortaan in klantbeheer gefactureerd.'],
+            'mbOff'       => ['moneybird.off', '1', 'Moneybird staat uit in klantbeheer. Kilometers en offertes lopen nu via klantbeheer zelf.'],
+            'mbOn'        => ['moneybird.off', null, 'Moneybird staat weer aan.'],
+        ];
+        if (! isset($actions[$a])) {
+            return $this->back('Onbekende actie.', 'error', site_url('boekhouding/overstap'));
+        }
+        [$key, $value, $msg] = $actions[$a];
+        Setting::set($key, $value);
+
+        return $this->back($msg, 'message', site_url('boekhouding/overstap'));
+    }
+
     // ------------------------------------------------------------------ import uit Moneybird
 
     public function import()

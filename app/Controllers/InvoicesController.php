@@ -351,7 +351,7 @@ class InvoicesController extends BaseController
     public function settings()
     {
         if ($this->request->is('post')) {
-            foreach (array_keys(Invoices::SETTINGS) as $k) {
+            foreach (array_keys(Invoices::SETTINGS + \App\Libraries\QuoteSender::SETTINGS) as $k) {
                 $field = str_replace('.', '_', $k);
                 if ($k === 'invoice.autoRemind') {
                     Setting::set($k, $this->request->getPost($field) ? '1' : '0');
@@ -367,8 +367,8 @@ class InvoicesController extends BaseController
             return $this->back('Instellingen opgeslagen.', 'message', site_url('facturen/instellingen'));
         }
         $values = [];
-        foreach (array_keys(Invoices::SETTINGS) as $k) {
-            $values[$k] = Invoices::setting($k);
+        foreach (array_keys(Invoices::SETTINGS + \App\Libraries\QuoteSender::SETTINGS) as $k) {
+            $values[$k] = (string) Setting::get($k, (Invoices::SETTINGS + \App\Libraries\QuoteSender::SETTINGS)[$k]);
         }
 
         return $this->page('invoices/settings', ['values' => $values, 'next' => Invoices::peekNumber()], 'Factuurinstellingen');

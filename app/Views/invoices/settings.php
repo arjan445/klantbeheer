@@ -47,6 +47,14 @@ $num = (int) substr($next, -4);
     <?= $ta('invoice.remindBody', 'Tekst herinnering') ?>
 </div></div></div>
 
+<div class="card mb-3"><div class="card-header">Offertes</div><div class="card-body"><div class="row g-3">
+    <div class="col-md-3"><label class="form-label">Voorvoegsel nummer</label><input name="<?= $f('quote.prefix') ?>" class="form-control" value="<?= $v('quote.prefix') ?>"><div class="form-text">Bijv. O2026-0001.</div></div>
+    <div class="col-md-3"><label class="form-label">Geldig (dagen)</label><input type="number" min="1" max="365" name="<?= $f('quote.validDays') ?>" class="form-control" value="<?= $v('quote.validDays') ?>"></div>
+    <div class="col-12 small text-muted">Velden: <code>{nummer}</code> <code>{omschrijving}</code> <code>{bedrag}</code> <code>{bedragexcl}</code> <code>{geldig}</code> <code>{aanhef}</code> <code>{klant}</code> <code>{bedrijf}</code>. De knop naar de akkoordpagina komt er automatisch onder.</div>
+    <?= $in('quote.mailSubject', 'Onderwerp offertemail', '', 'col-12') ?>
+    <?= $ta('quote.mailBody', 'Tekst offertemail') ?>
+</div></div></div>
+
 <div class="card mb-3"><div class="card-header">Automatische herinneringen</div><div class="card-body"><div class="row g-3 align-items-end">
     <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="<?= $f('invoice.autoRemind') ?>" value="1" id="ar" <?= ($values['invoice.autoRemind'] ?? '') === '1' ? 'checked' : '' ?>><label class="form-check-label" for="ar">Herinneringen automatisch versturen (geplande taak "facturen", dagelijks)</label></div></div>
     <div class="col-4 col-md-3"><label class="form-label small">Dagen na vervaldatum</label><input type="number" min="1" name="<?= $f('invoice.remindAfter') ?>" class="form-control" value="<?= $v('invoice.remindAfter') ?>"></div>

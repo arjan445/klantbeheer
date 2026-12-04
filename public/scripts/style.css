@@ -486,3 +486,5 @@ body:has(.scan-bar:not(.d-none)) { padding-bottom: 90px; }
 .imp-steps { list-style: none; padding: 0; }
 .imp-steps li { padding: .35rem 0; border-bottom: 1px solid #eef0f4; }
 .imp-steps .imp-icon { display: inline-block; width: 1.4rem; }
+.so-num { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #0b1150; color: #fff; font-size: .8rem; margin-right: .3rem; }
+.so-icon { font-size: 1.2rem; line-height: 1.4; }

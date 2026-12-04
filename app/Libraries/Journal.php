@@ -235,8 +235,32 @@ class Journal
                 }
             }
         }
+        // Kilometers (na de overstap): per werkdag kosten tegen privé
+        $superseded = [];
+        if (db_connect()->tableExists('work_days')) {
+            [$kmCost, $kmPriv] = Mileage::ownLedgers();
+            foreach (model(\App\Models\WorkDayModel::class)->where('date >=', $start)->where('amount >', 0)->where('booked_sig IS NOT NULL', null, false)->findAll() as $d) {
+                $jid = (string) $d['journal_id'];
+                if ($jid !== '' && ! str_starts_with($jid, 'x')) {
+                    continue; // staat in Moneybird (komt via de import)
+                }
+                if ($jid !== '') {
+                    $superseded[substr($jid, 1)] = true;
+                }
+                $amt   = round((float) $d['amount'], 2);
+                $desc  = mb_substr(Mileage::description($d), 0, 200);
+                $out[] = ['journal' => 'memoriaal', 'source' => 'kilometers', 'source_id' => (int) $d['id'], 'date' => $d['date'], 'description' => 'Kilometers ' . datum($d['date']) . ' (' . aantal($d['km']) . ' km)',
+                    'reference' => Mileage::reference($d['date']), 'lines' => [
+                        ['account' => $kmCost, 'amount' => $amt, 'description' => $desc],
+                        ['account' => $kmPriv, 'amount' => -$amt, 'description' => $desc],
+                    ]];
+            }
+        }
         if (db_connect()->tableExists('mb_journal_docs')) {
             foreach (model(\App\Models\MbJournalDocModel::class)->where('date >=', $start)->findAll() as $j) {
+                if (isset($superseded[$j['external_id']])) {
+                    continue; // vervangen door de eigen kilometerboeking
+                }
                 $lines = [];
                 foreach (json_decode((string) $j['entries'], true) ?: [] as $e) {
                     $lines[] = ['account' => MoneybirdImport::ledgerFor((string) $e['ledger']), 'amount' => round((float) $e['debit'] - (float) $e['credit'], 2), 'description' => $e['description'] ?: null];

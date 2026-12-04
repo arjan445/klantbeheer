@@ -12,6 +12,7 @@ $tabs = [
     'openstaand'   => ['boekhouding/openstaand', 'Openstaand'],
     'export'       => ['boekhouding/export', 'Export'],
     'import'       => ['boekhouding/import', 'Import'],
+    'overstap'     => ['boekhouding/overstap', 'Overstap'],
     'instellingen' => ['boekhouding/instellingen', 'Instellingen'],
 ];
 ?>
