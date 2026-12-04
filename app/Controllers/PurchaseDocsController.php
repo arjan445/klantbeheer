@@ -102,6 +102,7 @@ class PurchaseDocsController extends BaseController
             'next'     => $pos !== false && isset($queue[$pos + 1]) ? (int) $queue[$pos + 1] : null,
             'ai'       => ClaudeAi::configured(),
             'ai_data'  => json_decode((string) $doc['ai_json'], true) ?: null,
+            'assets'   => \App\Libraries\Assets::ready() && $lines ? array_column(model(\App\Models\AssetModel::class)->whereIn('purchase_line_id', array_column($lines, 'id'))->findAll(), null, 'purchase_line_id') : [],
         ], 'Inkoopdocument');
     }
 
@@ -188,6 +189,15 @@ class PurchaseDocsController extends BaseController
                 $warn = PurchaseIntake::book((int) $id);
             } catch (Throwable $e) {
                 return $this->back('Opgeslagen, maar nog niet geboekt: ' . $e->getMessage(), 'error', site_url('inkoop/document/' . $id));
+            }
+            // Investering? Dan meteen de bezitting aanmaken (levensduur), zodat hij afgeschreven wordt
+            if (! $warn && \App\Libraries\Assets::ready()) {
+                $bal = \App\Libraries\Assets::balanceAccounts();
+                foreach (model(\App\Models\PurchaseDocLineModel::class)->where('doc_id', $id)->findAll() as $l) {
+                    if (isset($bal[(string) \App\Libraries\Ledgers::codeOf($l['ledger_id'])]) && ! model(\App\Models\AssetModel::class)->where('purchase_line_id', $l['id'])->first()) {
+                        return $this->back('Geboekt. Dit is een investering: controleer de levensduur en restwaarde, dan wordt hij automatisch afgeschreven.', 'message', site_url('boekhouding/bezittingen/nieuw?regel=' . $l['id']));
+                    }
+                }
             }
             $next = model(PurchaseDocModel::class)->whereIn('review', ['nieuw', 'herkend'])->orderBy('created_at')->first();
             $msg  = 'Geboekt.' . ($warn ? ' Let op: ' . implode(' ', $warn) : '');

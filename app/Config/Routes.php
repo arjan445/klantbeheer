@@ -194,6 +194,17 @@ $routes->group('boekhouding', ['filter' => 'can:billing.view'], static function 
     $routes->post('overstap', [$c, 'switchoverAction'], $m);
     $routes->post('btw/ingediend', [$c, 'vatFiled'], $m);
     $routes->post('import/(:segment)', [$c, 'importStep/$1'], $m);
+    $a = \App\Controllers\AssetsController::class;
+    $routes->get('bezittingen', [$a, 'index']);
+    $routes->post('bezittingen/instellingen', [$a, 'settings'], $m);
+    $routes->match(['GET', 'POST'], 'bezittingen/nieuw', [$a, 'edit'], $m);
+    $routes->post('bezittingen/regel/(:num)/negeren', [$a, 'ignoreLine/$1'], $m);
+    $routes->get('bezittingen/(:num)', [$a, 'edit/$1']);
+    $routes->post('bezittingen/(:num)', [$a, 'edit/$1'], $m);
+    $routes->post('bezittingen/(:num)/waarde', [$a, 'change/$1'], $m);
+    $routes->post('bezittingen/(:num)/waarde/(:num)/verwijderen', [$a, 'deleteChange/$1/$2'], $m);
+    $routes->post('bezittingen/(:num)/afvoeren', [$a, 'dispose/$1'], $m);
+    $routes->post('bezittingen/(:num)/verwijderen', [$a, 'delete/$1'], $m);
 });
 
 // Bank (bunq, alleen lezen)

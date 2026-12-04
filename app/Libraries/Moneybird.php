@@ -255,6 +255,17 @@ class Moneybird
         return $this->request('GET', 'documents/general_journal_documents', ['filter' => 'period:' . $period, 'page' => $page, 'per_page' => 100]);
     }
 
+    /** Vaste activa (bezittingen) met afschrijvingsplan en waardeveranderingen, één pagina */
+    public function assets(int $page = 1): array
+    {
+        return $this->request('GET', 'assets', ['page' => $page, 'per_page' => 100]);
+    }
+
+    public function asset(string $id): array
+    {
+        return $this->request('GET', 'assets/' . rawurlencode($id));
+    }
+
     public function financialAccounts(): array
     {
         return $this->request('GET', 'financial_accounts');
