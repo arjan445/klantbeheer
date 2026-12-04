@@ -16,8 +16,11 @@ class PurchasesController extends BaseController
 {
     public function index()
     {
-        $tab   = (string) ($this->request->getGet('tab') ?: 'koppelen');
-        $data  = ['tab' => $tab, 'last' => Setting::get('purchase.importedAt'), 'mb' => new Moneybird()];
+        $own   = db_connect()->fieldExists('review', 'purchase_docs');
+        $queue = $own ? model(PurchaseDocModel::class)->whereIn('review', ['nieuw', 'herkend'])->orderBy('created_at')->findAll(200) : [];
+        $tab   = (string) ($this->request->getGet('tab') ?: ($queue ? 'postvak' : 'koppelen'));
+        $data  = ['tab' => $tab, 'last' => Setting::get('purchase.importedAt'), 'mb' => new Moneybird(), 'own' => $own, 'queue' => $queue,
+            'aiSet' => $own && \App\Libraries\ClaudeAi::configured(), 'mailbox' => (string) Setting::get('purchase.mailbox', '')];
         $lines = Purchases::unassignedMaterial();
         $data['unassigned'] = $lines;
         $data['suggest']    = $tab === 'koppelen' ? Projects::suggest($lines) : [];
@@ -39,7 +42,7 @@ class PurchasesController extends BaseController
         }
         if ($tab === 'grootboeken') {
             $ledgers = [];
-            foreach (db_connect()->query('SELECT ledger_id, ledger_name, COUNT(*) AS n, SUM(total_excl) AS total FROM ' . db_connect()->prefixTable('purchase_doc_lines') . ' WHERE ledger_id IS NOT NULL GROUP BY ledger_id, ledger_name ORDER BY ledger_name')->getResultArray() as $r) {
+            foreach (db_connect()->query('SELECT ledger_id, ledger_name, COUNT(*) AS n, SUM(total_excl) AS total FROM ' . db_connect()->prefixTable('purchase_doc_lines') . ' WHERE ledger_id IS NOT NULL AND ledger_id NOT LIKE \'gb:%\' GROUP BY ledger_id, ledger_name ORDER BY ledger_name')->getResultArray() as $r) {
                 $ledgers[] = $r + ['kind' => Purchases::kindOf($r['ledger_id'], $r['ledger_name']), 'set' => isset(Purchases::ledgerKinds()[$r['ledger_id']])];
             }
             $data['ledgers'] = $ledgers;

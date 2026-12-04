@@ -64,6 +64,7 @@ writable/debugbar/*
 
 # Bewaarde factuur-PDF's (klantgegevens, nooit in git)
 writable/invoices/
+writable/purchases/
 
 php_errors.log
 

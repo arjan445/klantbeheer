@@ -40,6 +40,9 @@ class Purchases
     /** Soort van een grootboek: ingesteld, anders geraden op de naam */
     public static function kindOf(?string $ledgerId, ?string $ledgerName): string
     {
+        if (($code = Ledgers::codeOf($ledgerId)) !== null) {
+            return Ledgers::kind($code) ?? 'overig';
+        }
         static $map = null;
         $map ??= self::ledgerKinds();
         if ($ledgerId !== null && isset($map[$ledgerId])) {
@@ -169,13 +172,31 @@ class Purchases
     /** Voor de geplande taak: laatste 3 maanden bijwerken */
     public static function cron(): string
     {
-        try {
-            $r = self::importMoneybird();
-
-            return 'Inkoop uit Moneybird: ' . $r['docs'] . ' documenten (' . $r['new'] . ' nieuw), ' . $r['lines'] . ' regels.';
-        } catch (Throwable $e) {
-            return 'Inkoop ophalen mislukt: ' . $e->getMessage();
+        $out = [];
+        if ((new Moneybird())->configured()) {
+            try {
+                $r     = self::importMoneybird();
+                $out[] = 'Inkoop uit Moneybird: ' . $r['docs'] . ' documenten (' . $r['new'] . ' nieuw), ' . $r['lines'] . ' regels.';
+            } catch (Throwable $e) {
+                $out[] = 'Inkoop uit Moneybird mislukt: ' . $e->getMessage();
+            }
         }
+        if (db_connect()->fieldExists('review', 'purchase_docs')) {
+            try {
+                $m = PurchaseIntake::fetchMail();
+                if ($m['mails']) {
+                    $out[] = 'Inkoopmailbox: ' . $m['mails'] . ' mails, ' . $m['docs'] . ' nieuwe documenten' . ($m['skipped'] ? ', ' . $m['skipped'] . ' bijlagen overgeslagen' : '') . '.';
+                }
+            } catch (Throwable $e) {
+                $out[] = 'Inkoopmailbox mislukt: ' . $e->getMessage();
+            }
+            $a = PurchaseIntake::recognizePending();
+            if ($a['ok'] || $a['fail']) {
+                $out[] = 'Herkend met AI: ' . $a['ok'] . ($a['fail'] ? ', ' . $a['fail'] . ' mislukt' : '') . '.';
+            }
+        }
+
+        return $out ? implode(' ', $out) : 'Inkoop: niets te doen.';
     }
 
     /**
@@ -188,8 +209,11 @@ class Purchases
         $rows = model(PurchaseDocLineModel::class)
             ->select('purchase_doc_lines.*, d.supplier_name, d.reference, d.date, d.kind AS doc_kind, d.external_id AS doc_ext, d.source')
             ->join('purchase_docs d', 'd.id = purchase_doc_lines.doc_id')
-            ->where('purchase_doc_lines.project_id', null)
-            ->orderBy('d.date', 'DESC')->findAll(2000);
+            ->where('purchase_doc_lines.project_id', null);
+        if (db_connect()->fieldExists('review', 'purchase_docs')) {
+            $rows->groupStart()->where('d.review', null)->orWhere('d.review', 'geboekt')->groupEnd(); // nog te controleren: daar kies je het project
+        }
+        $rows = $rows->orderBy('d.date', 'DESC')->findAll(2000);
 
         return array_slice(array_values(array_filter($rows, static fn ($l) => self::kindOf($l['ledger_id'], $l['ledger_name']) === 'materiaal')), 0, $limit);
     }
