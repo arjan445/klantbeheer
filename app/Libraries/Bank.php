@@ -197,11 +197,14 @@ class Bank
     /**
      * Mutatie koppelen: verkoop → betaling op de factuur; inkoop → document betaald.
      */
-    public static function link(int $txId, string $type, int $targetId, string $by = 'hand'): void
+    public static function link(int $txId, string $type, int $targetId, string $by = 'hand', ?string $ledgerCode = null): void
     {
         $t = model(BankTransactionModel::class)->find($txId);
         if (! $t || $t['match_type'] !== null) {
             throw new RuntimeException('Deze mutatie is al gekoppeld.');
+        }
+        if ($by === 'hand') {
+            Journal::assertOpen($t['date'], 'Deze bankmutatie');
         }
         $ref = 'bunq ' . $t['date'] . ($t['counterparty'] ? ' ' . $t['counterparty'] : '');
         if ($type === 'verkoop') {
@@ -216,10 +219,15 @@ class Bank
                 throw new RuntimeException('Inkoopdocument niet gevonden.');
             }
             model(PurchaseDocModel::class)->update($targetId, ['paid_at' => $t['date'], 'paid_total' => -(float) $t['amount'], 'paid_method' => 'bunq']);
+        } elseif ($type === 'grootboek') {
+            if ($ledgerCode === null || ! isset(Ledgers::all()[$ledgerCode])) {
+                throw new RuntimeException('Kies een grootboekrekening.');
+            }
         } elseif ($type !== 'genegeerd') {
             throw new RuntimeException('Onbekende koppeling.');
         }
-        model(BankTransactionModel::class)->update($txId, ['match_type' => $type, 'match_id' => $type === 'genegeerd' ? null : $targetId, 'match_by' => $by, 'suggest_type' => null, 'suggest_id' => null]);
+        model(BankTransactionModel::class)->update($txId, ['match_type' => $type, 'match_id' => in_array($type, ['genegeerd', 'grootboek'], true) ? null : $targetId, 'match_by' => $by,
+            'suggest_type' => null, 'suggest_id' => null, 'ledger_code' => $type === 'grootboek' ? $ledgerCode : null]);
     }
 
     /** Koppeling ongedaan maken */
@@ -229,6 +237,7 @@ class Bank
         if (! $t || $t['match_type'] === null) {
             return;
         }
+        Journal::assertOpen($t['date'], 'Deze bankmutatie');
         if ($t['match_type'] === 'verkoop' && $t['match_id']) {
             foreach (model(\App\Models\InvoicePaymentModel::class)->where('invoice_id', $t['match_id'])->where('method', 'bunq')->where('date', $t['date'])->findAll() as $p) {
                 if (abs((float) $p['amount'] - (float) $t['amount']) < 0.005) {
@@ -239,6 +248,6 @@ class Bank
         } elseif ($t['match_type'] === 'inkoop' && $t['match_id']) {
             model(PurchaseDocModel::class)->update($t['match_id'], ['paid_at' => null, 'paid_total' => null, 'paid_method' => null]);
         }
-        model(BankTransactionModel::class)->update($txId, ['match_type' => null, 'match_id' => null, 'match_by' => null]);
+        model(BankTransactionModel::class)->update($txId, ['match_type' => null, 'match_id' => null, 'match_by' => null, 'ledger_code' => null]);
     }
 }

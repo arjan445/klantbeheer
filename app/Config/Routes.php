@@ -172,6 +172,25 @@ $routes->group('inkoop', ['filter' => 'can:billing.view'], static function ($rou
     $routes->post('document/(:num)/verwijderen', [$d, 'delete/$1'], $m);
 });
 
+// Boekhouding (journaal, btw, rapporten)
+$routes->group('boekhouding', ['filter' => 'can:billing.view'], static function ($routes) {
+    $c = \App\Controllers\AccountingController::class;
+    $m = ['filter' => 'can:billing.manage'];
+    $routes->get('/', [$c, 'index']);
+    $routes->get('btw', [$c, 'vat']);
+    $routes->post('btw/vastleggen', [$c, 'fileVat'], $m);
+    $routes->post('btw/heropenen', [$c, 'reopenVat'], $m);
+    $routes->get('grootboek', [$c, 'ledger']);
+    $routes->get('grootboek/(:segment)', [$c, 'account/$1']);
+    $routes->get('journaal', [$c, 'journal']);
+    $routes->match(['GET', 'POST'], 'memoriaal/nieuw', [$c, 'memorial'], $m);
+    $routes->match(['GET', 'POST'], 'memoriaal/(:num)', [$c, 'memorial/$1'], $m);
+    $routes->post('memoriaal/(:num)/verwijderen', [$c, 'deleteMemorial/$1'], $m);
+    $routes->get('openstaand', [$c, 'open']);
+    $routes->get('export', [$c, 'export']);
+    $routes->match(['GET', 'POST'], 'instellingen', [$c, 'settings'], $m);
+});
+
 // Bank (bunq, alleen lezen)
 $routes->group('bank', ['filter' => 'can:billing.view'], static function ($routes) {
     $c = \App\Controllers\BankController::class;
@@ -181,6 +200,7 @@ $routes->group('bank', ['filter' => 'can:billing.view'], static function ($route
     $routes->match(['GET', 'POST'], 'instellingen', [$c, 'settings'], $m);
     $routes->post('(:num)/koppelen', [$c, 'link/$1'], $m);
     $routes->post('(:num)/negeren', [$c, 'ignore/$1'], $m);
+    $routes->post('(:num)/rekening', [$c, 'book/$1'], $m);
     $routes->post('(:num)/los', [$c, 'unlink/$1'], $m);
 });
 

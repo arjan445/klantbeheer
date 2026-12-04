@@ -11,6 +11,7 @@
  * @var array       $counts
  * @var bool        $connected
  * @var ?string     $syncedAt
+ * @var array       $ledgers   code => rekening
  */
 use App\Controllers\BankController;
 use App\Libraries\Invoices;
@@ -78,7 +79,7 @@ $total = array_sum(array_map(static fn ($a) => $a['active'] ? (float) $a['balanc
         <td class="text-end text-nowrap fw-semibold <?= $in ? 'text-success' : '' ?>"><?= ($in ? '+ ' : '') . euro($r['amount']) ?></td>
         <td class="small">
             <?php if ($r['match_type']) : ?>
-                <div class="d-flex justify-content-between gap-2 align-items-center"><span><i class="bi bi-link-45deg text-success"></i> <?= $target($r['match_type'], $r['match_id'] ? (int) $r['match_id'] : null) ?><?= $r['match_by'] === 'auto' ? ' <span class="badge text-bg-light">auto</span>' : '' ?></span>
+                <div class="d-flex justify-content-between gap-2 align-items-center"><span><i class="bi bi-link-45deg text-success"></i> <?= $r['match_type'] === 'grootboek' ? 'Geboekt op <span class="mono">' . esc($r['ledger_code']) . '</span> ' . esc($ledgers[$r['ledger_code']]['name'] ?? '') : $target($r['match_type'], $r['match_id'] ? (int) $r['match_id'] : null) ?><?= $r['match_by'] === 'auto' ? ' <span class="badge text-bg-light">auto</span>' : '' ?></span>
                 <?php if ($manage) : ?><form method="post" action="<?= site_url('bank/' . $r['id'] . '/los') ?>" onsubmit="return confirm('Koppeling ongedaan maken? Bij een verkoopfactuur wordt de betaling weer verwijderd.')"><?= csrf_field() ?><input type="hidden" name="return" value="<?= esc($ret, 'attr') ?>"><button class="btn btn-sm btn-link text-muted p-0" title="Loskoppelen"><i class="bi bi-x-lg"></i></button></form><?php endif ?></div>
             <?php elseif ($manage) : ?>
                 <?php if ($r['suggest_type']) : ?>
@@ -97,7 +98,13 @@ $total = array_sum(array_map(static fn ($a) => $a['active'] ? (float) $a['balanc
                         <?php endif ?>
                     </select>
                     <button class="btn btn-sm btn-outline-primary">Koppel</button>
-                    <button class="btn btn-sm btn-outline-secondary" formaction="<?= site_url('bank/' . $r['id'] . '/negeren') ?>" title="Niet te koppelen (bijv. privé, belasting, bankkosten)"><i class="bi bi-eye-slash"></i></button>
+                </form>
+                <form method="post" action="<?= site_url('bank/' . $r['id'] . '/rekening') ?>" class="d-flex gap-1 mt-1"><?= csrf_field() ?><input type="hidden" name="return" value="<?= esc($ret, 'attr') ?>">
+                    <select name="ledger" class="form-select form-select-sm" aria-label="Boeken op rekening">
+                        <option value="">of boeken op rekening… (bankkosten, privé, btw, …)</option>
+                        <?php foreach ($ledgers as $c => $lg) : if (in_array($c, ['1300', '1100', '2999'], true)) { continue; } ?><option value="<?= esc($c, 'attr') ?>"><?= esc($c . ' ' . $lg['name']) ?></option><?php endforeach ?>
+                    </select>
+                    <button class="btn btn-sm btn-outline-secondary">Boek</button>
                 </form>
             <?php endif ?>
         </td>

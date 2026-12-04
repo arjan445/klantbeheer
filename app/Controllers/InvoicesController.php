@@ -246,6 +246,7 @@ class InvoicesController extends BaseController
             return $this->back('Vul een datum en bedrag in.', 'error', site_url('facturen/' . $id));
         }
         try {
+            \App\Libraries\Journal::assertOpen($date, 'Deze betaling');
             Invoices::addPayment((int) $id, $date, (float) $amount, (string) $this->request->getPost('method'), trim((string) $this->request->getPost('reference')) ?: null);
         } catch (Throwable $e) {
             return $this->back($e->getMessage(), 'error', site_url('facturen/' . $id));
@@ -257,6 +258,10 @@ class InvoicesController extends BaseController
 
     public function deletePayment($id, $paymentId)
     {
+        $p = model(InvoicePaymentModel::class)->where('invoice_id', $id)->find((int) $paymentId);
+        if ($p && \App\Libraries\Journal::isLocked($p['date'])) {
+            return $this->back('Deze betaling valt in een afgesloten periode.', 'error', site_url('facturen/' . $id));
+        }
         Invoices::deletePayment((int) $id, (int) $paymentId);
 
         return $this->back('Betaling verwijderd.', 'message', site_url('facturen/' . $id));
