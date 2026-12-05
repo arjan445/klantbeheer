@@ -1,7 +1,10 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h3 class="mb-0">Klanten</h3>
     <?php if (user_can('customers.manage')) : ?>
-        <a href="<?= site_url('klanten/nieuw') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nieuwe klant</a>
+        <div class="d-flex gap-2">
+            <?php if (! empty($dupCount)) : ?><a href="<?= site_url('klanten/dubbel') ?>" class="btn btn-outline-warning"><i class="bi bi-intersect"></i> <?= $dupCount ?> mogelijk dubbel</a><?php endif ?>
+            <a href="<?= site_url('klanten/nieuw') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nieuwe klant</a>
+        </div>
     <?php endif ?>
 </div>
 <div class="card"><div class="card-body">

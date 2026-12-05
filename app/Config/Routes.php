@@ -43,6 +43,9 @@ $routes->match(['GET', 'POST'], 'account', [Account::class, 'index']);
 $routes->group('klanten', ['filter' => 'can:customers.view'], static function ($routes) {
     $routes->get('/', [Customers::class, 'index']);
     $routes->match(['GET', 'POST'], 'nieuw', [Customers::class, 'create'], ['filter' => 'can:customers.manage']);
+    $routes->get('dubbel', [Customers::class, 'duplicates'], ['filter' => 'can:customers.manage']);
+    $routes->post('dubbel/negeren', [Customers::class, 'ignoreDuplicates'], ['filter' => 'can:customers.manage']);
+    $routes->match(['GET', 'POST'], 'samenvoegen', [Customers::class, 'merge'], ['filter' => 'can:customers.manage']);
     $routes->get('(:num)', [Customers::class, 'show/$1']);
     $routes->match(['GET', 'POST'], '(:num)/bewerken', [Customers::class, 'edit/$1'], ['filter' => 'can:customers.manage']);
     $routes->post('(:num)/verwijderen', [Customers::class, 'delete/$1'], ['filter' => 'can:customers.manage']);
