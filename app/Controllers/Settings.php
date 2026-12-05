@@ -49,7 +49,7 @@ class Settings extends BaseController
         $byMbId  = array_column($model->where('moneybird_contact_id IS NOT NULL')->findAll(), null, 'moneybird_contact_id');
         $byName  = [];
         foreach ($model->where('moneybird_contact_id', null)->findAll() as $c) {
-            $byName[mb_strtolower(trim($c['name']))] = $c;
+            $byName[\App\Libraries\CustomerMerge::normName((string) $c['name'])] = $c;
         }
 
         $linked = $created = $updated = 0;
@@ -68,6 +68,10 @@ class Settings extends BaseController
                 'city'         => $mc['city'] ?? null,
             ], static fn ($v) => $v !== null && $v !== '');
 
+            $nk = \App\Libraries\CustomerMerge::normName($name);
+            if (! isset($byMbId[$id]) && \App\Libraries\CustomerMerge::aliasFor($id) !== null) {
+                continue; // samengevoegd in een andere klant
+            }
             if (isset($byMbId[$id])) {
                 // Alleen lege velden aanvullen, niets overschrijven
                 $existing = $byMbId[$id];
@@ -76,9 +80,9 @@ class Settings extends BaseController
                     $model->update($existing['id'], $fill);
                     $updated++;
                 }
-            } elseif (isset($byName[mb_strtolower($name)])) {
-                $model->update($byName[mb_strtolower($name)]['id'], ['moneybird_contact_id' => $id]);
-                unset($byName[mb_strtolower($name)]);
+            } elseif ($nk !== '' && isset($byName[$nk])) {
+                $model->update($byName[$nk]['id'], ['moneybird_contact_id' => $id]);
+                unset($byName[$nk]);
                 $linked++;
             } elseif ($createNew) {
                 $model->insert(['name' => $name, 'moneybird_contact_id' => $id, 'active' => 1] + $fields);

@@ -452,11 +452,18 @@ class MoneybirdImport
         if ($contactId !== '' && ($cu = $m->where('moneybird_contact_id', $contactId)->first())) {
             return $cu;
         }
+        // Samengevoegde klant: dit Moneybird-contact hoort bij een andere klant
+        if ($contactId !== '' && ($to = CustomerMerge::aliasFor($contactId)) && ($cu = $m->find($to))) {
+            return $cu;
+        }
         $name = trim((string) ($c['company_name'] ?? '')) ?: trim(($c['firstname'] ?? '') . ' ' . ($c['lastname'] ?? ''));
         if ($name === '') {
             $name = 'Moneybird-contact ' . $contactId;
         }
-        if ($cu = $m->where('name', $name)->first()) {
+        // Op naam, ongevoelig voor hoofdletters, leestekens en B.V./V.O.F. (maar alleen bij precies één klant)
+        $norm  = CustomerMerge::normName($name);
+        $match = $norm === '' ? [] : array_values(array_filter($m->select('id, name, moneybird_contact_id')->findAll(), static fn ($x) => CustomerMerge::normName((string) $x['name']) === $norm));
+        if (count($match) === 1 && ($cu = $m->find($match[0]['id']))) {
             if ($contactId !== '' && ! $cu['moneybird_contact_id']) {
                 $m->update($cu['id'], ['moneybird_contact_id' => $contactId]);
             }

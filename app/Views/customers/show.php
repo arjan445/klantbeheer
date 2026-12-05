@@ -26,6 +26,7 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
         <?php endif ?>
         <?php if (user_can('customers.manage')) : ?>
             <a href="<?= site_url('klanten/' . $c['id'] . '/bewerken') ?>" class="btn btn-outline-secondary"><i class="bi bi-pencil"></i> Bewerken</a>
+            <a href="<?= site_url('klanten/samenvoegen?houd=' . $c['id']) ?>" class="btn btn-outline-secondary" title="Een dubbele klant hierin samenvoegen"><i class="bi bi-intersect"></i> Samenvoegen</a>
         <?php endif ?>
         <?php if ($c['moneybird_contact_id'] && $mb->configured()) : ?>
             <a href="<?= esc($mb->contactUrl($c['moneybird_contact_id']), 'attr') ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-box-arrow-up-right"></i> Moneybird</a>
