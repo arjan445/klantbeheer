@@ -106,7 +106,7 @@ class Todos extends BaseController
         $host  = parse_url(base_url(), PHP_URL_HOST) ?: 'klantbeheer';
         $lines = [
             'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//bongersonline//Klantbeheer//NL', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-            'X-WR-CALNAME:Taken (bongersonline)', 'X-WR-TIMEZONE:' . self::TZ,
+            'X-WR-CALNAME:' . (self::hoursUser() !== null ? 'Taken en uren' : 'Taken') . ' (bongersonline)', 'X-WR-TIMEZONE:' . self::TZ,
             'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H',
         ];
 
@@ -145,6 +145,9 @@ class Todos extends BaseController
             $lines[] = 'URL:' . site_url('taken/' . $t['id']);
             $lines[] = 'END:VEVENT';
         }
+        foreach (self::hourEvents($tz, $utc, $host) as $l) {
+            $lines[] = $l;
+        }
         $lines[] = 'END:VCALENDAR';
 
         return $this->response
@@ -152,6 +155,118 @@ class Todos extends BaseController
             ->setHeader('Content-Disposition', 'inline; filename="taken.ics"')
             ->setHeader('Cache-Control', 'no-cache, must-revalidate')
             ->setBody(implode("\r\n", array_map([self::class, 'fold'], $lines)) . "\r\n");
+    }
+
+    /**
+     * Van wie de gewerkte uren in de agenda komen: een gebruikers-id, of null (uit).
+     * Standaard aan zolang er maar één gebruiker is (oude uren zonder gebruiker tellen dan mee).
+     */
+    public static function hoursUser(): ?int
+    {
+        $v = Setting::get('ical.hours');
+        if ($v === 'off') {
+            return null;
+        }
+        if ($v !== null && ctype_digit((string) $v)) {
+            return (int) $v;
+        }
+        $users = db_connect()->table('users')->select('id')->get()->getResultArray();
+
+        return count($users) === 1 ? (int) $users[0]['id'] : null;
+    }
+
+    public function hoursSetting()
+    {
+        $on = (bool) $this->request->getPost('hours');
+        Setting::set('ical.hours', $on ? (string) auth()->id() : 'off');
+
+        return $this->back($on ? 'Je gewerkte uren staan nu ook in de agenda (vanaf een jaar terug). Je agenda-app haalt ze bij de volgende verversing op.' : 'Gewerkte uren staan niet meer in de agenda.', 'message', site_url('taken#agenda'));
+    }
+
+    /** Gewerkte uren als afspraken, met de locatie als adres */
+    private static function hourEvents(DateTimeZone $tz, DateTimeZone $utc, string $host): array
+    {
+        $user = self::hoursUser();
+        if ($user === null) {
+            return [];
+        }
+        $single = db_connect()->table('users')->countAllResults() === 1;
+        $q      = db_connect()->table('time_entries t')
+            ->select('t.*, c.name AS customer_name, c.address AS c_address, c.zipcode AS c_zipcode, c.city AS c_city, c.lat AS c_lat, c.lng AS c_lng,
+                s.name AS site_name, s.address AS s_address, s.zipcode AS s_zipcode, s.city AS s_city, s.lat AS s_lat, s.lng AS s_lng, p.number AS project_number, p.title AS project_title')
+            ->join('customers c', 'c.id = t.customer_id', 'left')->join('sites s', 's.id = t.site_id', 'left')
+            ->where('t.date >=', date('Y-m-d', strtotime('-1 year')));
+        if (db_connect()->tableExists('projects')) {
+            $q->join('projects p', 'p.id = t.project_id', 'left');
+        } else {
+            $q->select('NULL AS project_number, NULL AS project_title', false);
+        }
+        $q->groupStart()->where('t.user_id', $user);
+        if ($single) {
+            $q->orWhere('t.user_id', null);
+        }
+        $rows = $q->groupEnd()->orderBy('t.date')->orderBy('t.start_time')->get()->getResultArray();
+
+        // Kilometers per dag (route), als die er is
+        $days = [];
+        if ($rows && db_connect()->tableExists('work_days')) {
+            foreach (db_connect()->table('work_days')->select('date, km, route')->where('date >=', $rows[0]['date'])->get()->getResultArray() as $d) {
+                $days[$d['date']] = $d;
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $r) {
+            $hasSite  = trim((string) $r['s_address']) !== '';
+            $place    = $hasSite ? [$r['s_address'], trim($r['s_zipcode'] . ' ' . $r['s_city'])] : [$r['c_address'], trim($r['c_zipcode'] . ' ' . $r['c_city'])];
+            $location = implode(', ', array_filter(array_map('trim', array_merge([$r['site_name'] && $r['site_name'] !== $r['customer_name'] ? $r['site_name'] : ''], $place))));
+            $lat      = $hasSite ? $r['s_lat'] : $r['c_lat'];
+            $lng      = $hasSite ? $r['s_lng'] : $r['c_lng'];
+
+            $start = $r['start_time'] ? new DateTime($r['date'] . ' ' . $r['start_time'], $tz) : null;
+            $end   = $r['end_time'] ? new DateTime($r['date'] . ' ' . $r['end_time'], $tz) : null;
+            if ($start && $end && $end <= $start) {
+                $end->modify('+1 day');
+            }
+            $mins = $start && $end ? (int) round(($end->getTimestamp() - $start->getTimestamp()) / 60) - (int) $r['pause_minutes'] : null;
+            $km   = $days[$r['date']] ?? null;
+            $desc = implode("\n", array_filter([
+                trim((string) $r['description']),
+                $mins !== null ? 'Gewerkt: ' . intdiv(max(0, $mins), 60) . ':' . str_pad((string) (max(0, $mins) % 60), 2, '0', STR_PAD_LEFT) . ' uur' . ((int) $r['pause_minutes'] ? ' (incl. ' . (int) $r['pause_minutes'] . ' min pauze eraf)' : '') : '',
+                $r['project_number'] ? 'Project ' . $r['project_number'] . ($r['project_title'] ? ': ' . $r['project_title'] : '') : '',
+                (int) $r['billable'] ? '' : 'Niet factureerbaar',
+                $r['invoice_id'] ? 'Gefactureerd' : '',
+                $km && (float) $km['km'] > 0 ? 'Gereden die dag: ' . number_format((float) $km['km'], 1, ',', '.') . ' km' . ($km['route'] ? ' (' . $km['route'] . ')' : '') : '',
+                site_url('uren/' . $r['id']),
+            ]));
+            $stamp = (new DateTime($r['updated_at'] ?: $r['created_at'] ?: 'now', $tz))->setTimezone($utc)->format('Ymd\THis\Z');
+
+            $out[] = 'BEGIN:VEVENT';
+            $out[] = 'UID:uren-' . $r['id'] . '@' . $host;
+            $out[] = 'DTSTAMP:' . $stamp;
+            $out[] = 'LAST-MODIFIED:' . $stamp;
+            if ($start && $end) {
+                $out[] = 'DTSTART:' . (clone $start)->setTimezone($utc)->format('Ymd\THis\Z');
+                $out[] = 'DTEND:' . (clone $end)->setTimezone($utc)->format('Ymd\THis\Z');
+            } else {
+                $out[] = 'DTSTART;VALUE=DATE:' . date('Ymd', strtotime($r['date']));
+                $out[] = 'DTEND;VALUE=DATE:' . date('Ymd', strtotime($r['date'] . ' +1 day'));
+                $out[] = 'TRANSP:TRANSPARENT';
+            }
+            $out[] = 'SUMMARY:' . self::esc('🕒 ' . ($r['customer_name'] ?: 'Uren') . (trim((string) $r['description']) !== '' ? ': ' . mb_strimwidth(trim((string) $r['description']), 0, 60, '…') : ''));
+            if ($location !== '') {
+                $out[] = 'LOCATION:' . self::esc($location);
+            }
+            if ($lat !== null && $lng !== null && $lat !== '' && $lng !== '') {
+                $out[] = 'GEO:' . round((float) $lat, 6) . ';' . round((float) $lng, 6);
+            }
+            $out[] = 'CATEGORIES:Uren';
+            $out[] = 'DESCRIPTION:' . self::esc(str_replace('\n', "\n", $desc));
+            $out[] = 'URL:' . site_url('uren/' . $r['id']);
+            $out[] = 'END:VEVENT';
+        }
+
+        return $out;
     }
 
     private static function esc(string $s): string

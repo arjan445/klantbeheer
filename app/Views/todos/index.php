@@ -37,6 +37,10 @@
             <li><strong>Google Agenda:</strong> op de computer: Andere agenda's → + → Via URL → link plakken. Google ververst dit zelf, meestal een paar keer per dag.</li>
             <li><strong>Outlook / Microsoft 365:</strong> Agenda toevoegen → Abonneren vanaf internet → link plakken.</li>
         </ul>
+        <form method="post" action="<?= site_url('taken/agenda-uren') ?>" class="mb-3"><?= csrf_field() ?>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="hours" value="1" id="ical-hours" <?= \App\Controllers\Todos::hoursUser() !== null ? 'checked' : '' ?> onchange="this.form.submit()">
+            <label class="form-check-label" for="ical-hours">Ook mijn gewerkte uren tonen (🕒, met tijden en de locatie als adres; een jaar terug)</label></div>
+        </form>
         <p class="text-muted mb-2">De link werkt zonder inloggen. Deel hem dus niet; is hij uitgelekt, maak dan een nieuwe.</p>
         <form method="post" action="<?= site_url('taken/agenda-link') ?>" onsubmit="return confirm('Nieuwe link maken? De oude stopt dan met werken.')"><?= csrf_field() ?>
             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-arrow-repeat"></i> Nieuwe link maken</button>
