@@ -310,6 +310,7 @@ $routes->group('taken', static function ($routes) {
     $routes->get('/', [Todos::class, 'index']);
     $routes->post('nieuw', [Todos::class, 'create']);
     $routes->post('agenda-link', [Todos::class, 'newToken']);
+    $routes->post('agenda-uren', [Todos::class, 'hoursSetting']);
     $routes->match(['GET', 'POST'], '(:num)', [Todos::class, 'edit/$1']);
     $routes->post('(:num)/afvinken', [Todos::class, 'toggle/$1']);
     $routes->post('(:num)/verwijderen', [Todos::class, 'delete/$1']);
