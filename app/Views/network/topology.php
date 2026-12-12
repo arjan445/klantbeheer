@@ -25,6 +25,32 @@ foreach (device_types() as $k => $t) {
     </div>
 </div>
 
+<?php if (! empty($manual)) : ?>
+<div class="alert alert-light border small py-2 d-flex gap-2 align-items-center flex-wrap">
+    <span class="flex-grow-1"><i class="bi bi-pencil-square"></i> Zelf getekende topologie: deze locatie heeft (nog) geen UniFi of UISP, dus er wordt niets bewaakt. Komt dat er later bij, dan gaat deze tekening daarin op en worden je getekende apparaten vervangen door de echte.</span>
+    <?php if ($manage && ! empty($realSite)) : ?>
+    <form method="post" action="<?= site_url('netwerk/topologie/' . $site['id'] . '/samenvoegen') ?>" onsubmit="return confirm('Deze tekening samenvoegen met <?= esc(Network::platformLabel($realSite['platform']) . ' · ' . $realSite['name'], 'js') ?>?')"><?= csrf_field() ?>
+        <button class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-intersect"></i> Samenvoegen met <?= esc(Network::platformLabel($realSite['platform']) . ' · ' . $realSite['name']) ?></button>
+    </form>
+    <?php endif ?>
+</div>
+<?php endif ?>
+<?php if (! empty($matches)) : ?>
+<div class="card border-warning mb-2"><div class="card-header bg-warning-subtle small fw-semibold"><i class="bi bi-arrow-left-right"></i> Getekende apparaten die <?= esc(Network::groupLabel($parts)) ?> nu kent?</div>
+<ul class="list-group list-group-flush small">
+    <?php foreach ($matches as $m) : ?>
+    <li class="list-group-item d-flex gap-2 align-items-center flex-wrap">
+        <span class="flex-grow-1"><strong><?= esc($m['old_name']) ?></strong> (getekend) is waarschijnlijk <strong><?= esc($m['new_name']) ?></strong> <span class="text-muted">· <?= esc($m['why']) ?></span></span>
+        <form method="post" action="<?= site_url('netwerk/topologie/' . $site['id'] . '/vervangen') ?>" class="d-flex gap-1"><?= csrf_field() ?>
+            <input type="hidden" name="old" value="<?= $m['old'] ?>"><input type="hidden" name="new" value="<?= $m['new'] ?>">
+            <button class="btn btn-sm btn-primary" title="Verbindingen overzetten naar het echte apparaat en de tekening weghalen">Vervangen</button>
+            <button class="btn btn-sm btn-outline-secondary" name="reject" value="1">Niet hetzelfde</button>
+        </form>
+    </li>
+    <?php endforeach ?>
+</ul></div>
+<?php endif ?>
+
 <div class="topo-wrap" id="topo-wrap">
     <svg id="topo" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Topologie"></svg>
     <div class="topo-tools">
@@ -485,3 +511,8 @@ foreach (device_types() as $k => $t) {
     draw();
 })();
 </script>
+<?php if (! empty($manual) && $manage) : ?>
+<form method="post" action="<?= site_url('netwerk/topologie/' . $site['id'] . '/eigen-topologie-verwijderen') ?>" class="mt-3 mb-4" onsubmit="return confirm('Deze getekende topologie verwijderen? Getekende apparaten en verbindingen verdwijnen; de apparaten in de kluis blijven.')"><?= csrf_field() ?>
+    <button class="btn btn-link btn-sm text-danger p-0"><i class="bi bi-trash"></i> Getekende topologie verwijderen</button>
+</form>
+<?php endif ?>

@@ -26,7 +26,7 @@ class Networks extends BaseController
         $sites = model(NetworkSiteModel::class)
             ->select('network_sites.*, sites.name AS loc_name, sites.customer_id, customers.name AS customer_name')
             ->join('sites', 'sites.id = network_sites.site_id', 'left')
-            ->join('customers', 'customers.id = sites.customer_id', 'left')
+            ->join('customers', 'customers.id = sites.customer_id', 'left')->where('network_sites.platform !=', 'manual')
             ->orderBy('network_sites.site_id IS NOT NULL', '', false)->orderBy('network_sites.ignored')->orderBy('network_sites.name')->findAll();
 
         $inbox = model(NetworkDeviceModel::class)
@@ -134,8 +134,17 @@ class Networks extends BaseController
         }
 
         $label = $ignored ? 'genegeerd' : ($locId ? 'gekoppeld' : 'ontkoppeld');
+        $extra = '';
+        // Had deze locatie al een zelf getekende topologie? Die gaat nu op in deze site.
+        if ($locId !== null && ! $ignored && in_array($site['platform'], Network::MONITORED, true) && ($man = Topology::manualSiteFor($locId))) {
+            try {
+                $extra = ' ' . Topologies::absorbMessage(Topology::absorbManual((int) $man['id'], (int) $site['id']));
+            } catch (\Throwable $e) {
+                $extra = ' Samenvoegen met de getekende topologie lukte niet: ' . $e->getMessage();
+            }
+        }
 
-        return $this->back('"' . $site['name'] . '" ' . $label . '.', 'message', site_url('netwerk?tab=sites'));
+        return $this->back('"' . $site['name'] . '" ' . $label . '.' . $extra, 'message', site_url('netwerk?tab=sites'));
     }
 
     /**

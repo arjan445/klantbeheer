@@ -279,6 +279,10 @@ $routes->group('netwerk', ['filter' => 'can:vault.view'], static function ($rout
     $routes->post('topologie/(:num)/eigen', [Topologies::class, 'addManual/$1'], ['filter' => 'can:vault.manage']);
     $routes->post('topologie/(:num)/kluis', [Topologies::class, 'addVault/$1'], ['filter' => 'can:vault.manage']);
     $routes->post('topologie/(:num)/hernoemen', [Topologies::class, 'rename/$1'], ['filter' => 'can:vault.manage']);
+    $routes->post('topologie/locatie/(:num)', [Topologies::class, 'createForLocation/$1'], ['filter' => 'can:vault.manage']);
+    $routes->post('topologie/(:num)/samenvoegen', [Topologies::class, 'absorb/$1'], ['filter' => 'can:vault.manage']);
+    $routes->post('topologie/(:num)/vervangen', [Topologies::class, 'replace/$1'], ['filter' => 'can:vault.manage']);
+    $routes->post('topologie/(:num)/eigen-topologie-verwijderen', [Topologies::class, 'deleteManual/$1'], ['filter' => 'can:vault.manage']);
     $routes->post('topologie/(:num)/verwijderen', [Topologies::class, 'remove/$1'], ['filter' => 'can:vault.manage']);
 });
 
