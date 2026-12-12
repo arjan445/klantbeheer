@@ -106,8 +106,12 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
                         </div>
                     <?php endforeach ?>
                 </div>
-                <?php elseif ($network !== null && $s['id']) : ?>
-                    <div class="small text-muted mt-2">Geen UniFi- of UISP-site gekoppeld.<?php if (user_can('vault.manage')) : ?> <a href="<?= site_url('netwerk?tab=sites') ?>">Koppelen</a><?php endif ?></div>
+                <?php elseif ($s['id'] && user_can('vault.manage')) : ?>
+                    <div class="d-flex gap-2 align-items-center flex-wrap mt-3">
+                        <form method="post" action="<?= site_url('netwerk/topologie/locatie/' . $s['id']) ?>"><?= csrf_field() ?>
+                            <button class="btn btn-sm btn-outline-primary"><i class="bi bi-diagram-3"></i> Topologie maken</button></form>
+                        <span class="small text-muted">zonder UniFi/UISP · of <a href="<?= site_url('netwerk?tab=sites') ?>">site koppelen</a></span>
+                    </div>
                 <?php endif ?>
             </div>
             <?php if ($s['id'] && (user_can('customers.manage') || user_can('vault.manage'))) : ?>

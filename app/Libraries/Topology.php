@@ -754,6 +754,220 @@ class Topology
         model(NetworkDeviceModel::class)->delete($id); // het kluis-apparaat zelf blijft gewoon bestaan
     }
 
+    // ------------------------------------------------------------------
+    // Topologie zonder UniFi/UISP (eigen netwerksite per locatie)
+
+    /** Eigen (handmatige) netwerksite van een klantlocatie, als die er is */
+    public static function manualSiteFor(int $locationId): ?array
+    {
+        return model(NetworkSiteModel::class)->where('platform', 'manual')->where('site_id', $locationId)->first();
+    }
+
+    /**
+     * Topologie beginnen voor een locatie zonder UniFi of UISP: een eigen netwerksite,
+     * met de apparaten uit de kluis van die locatie er al in (nog niet verbonden).
+     */
+    public static function createManual(int $locationId): int
+    {
+        if ($have = self::manualSiteFor($locationId)) {
+            return (int) $have['id'];
+        }
+        $loc = model(\App\Models\SiteModel::class)->select('sites.*, customers.name AS customer_name')->join('customers', 'customers.id = sites.customer_id')->where('sites.id', $locationId)->first();
+        if ($loc === null) {
+            throw new RuntimeException('Locatie niet gevonden.');
+        }
+        $name = trim((string) $loc['customer_name']);
+        if (trim((string) $loc['name']) !== '' && mb_strtolower(trim((string) $loc['name'])) !== mb_strtolower($name)) {
+            $name .= ' · ' . trim((string) $loc['name']);
+        }
+        $id = (int) model(NetworkSiteModel::class)->insert([
+            'platform' => 'manual', 'external_id' => 'manual:' . $locationId, 'name' => mb_substr($name, 0, 150), 'site_id' => $locationId,
+            'ignored' => 0, 'device_count' => 0, 'offline_count' => 0,
+        ]);
+        self::resetGroups();
+        // Kluis-apparaten van deze locatie (en van de klant zonder locatie als dit de enige locatie is)
+        $q = model(\App\Models\DeviceModel::class)->where('customer_id', $loc['customer_id'])->groupStart()->where('site_id', $locationId);
+        if (model(\App\Models\SiteModel::class)->where('customer_id', $loc['customer_id'])->countAllResults() === 1) {
+            $q->orWhere('site_id', null);
+        }
+        foreach ($q->groupEnd()->orderBy('name')->findAll() as $d) {
+            if (model(NetworkDeviceModel::class)->where('device_id', $d['id'])->first() === null) {
+                self::addVault($id, (int) $d['id']);
+            }
+        }
+
+        return $id;
+    }
+
+    /** Netwerksite van UniFi/UISP op dezelfde locatie (om een eigen topologie in op te laten gaan) */
+    public static function realSiteFor(int $locationId): ?array
+    {
+        return model(NetworkSiteModel::class)->whereIn('platform', Network::MONITORED)->where('site_id', $locationId)->where('ignored', 0)->orderBy('platform')->first();
+    }
+
+    /**
+     * Eigen topologie laten opgaan in de UniFi/UISP-site van dezelfde locatie: alle
+     * getekende apparaten en verbindingen verhuizen mee; wat zeker hetzelfde apparaat
+     * is (zelfde kluis-apparaat of MAC-adres), wordt meteen vervangen door het echte.
+     *
+     * @return array{replaced:int, moved:int}
+     */
+    public static function absorbManual(int $manualSiteId, int $realSiteId): array
+    {
+        $ms = model(NetworkSiteModel::class)->find($manualSiteId);
+        if (! $ms || $ms['platform'] !== 'manual') {
+            throw new RuntimeException('Dit is geen eigen topologie.');
+        }
+        $target = self::primary($realSiteId);
+        $db     = db_connect();
+        $db->transStart();
+        $moved = $db->table('network_devices')->where('network_site_id', $manualSiteId)->countAllResults();
+        $db->table('network_devices')->where('network_site_id', $manualSiteId)->update(['network_site_id' => $target]);
+        $db->table('network_links')->where('view_site_id', $manualSiteId)->update(['view_site_id' => $target]);
+        $db->table('network_sites')->where('merged_into', $manualSiteId)->update(['merged_into' => $target]);
+        model(NetworkSiteModel::class)->delete($manualSiteId);
+        $db->transComplete();
+        self::resetGroups();
+        $replaced = 0;
+        foreach (self::matches($target) as $m) {
+            if ($m['sure']) {
+                self::replaceNode($m['old'], $m['new']);
+                $replaced++;
+            }
+        }
+
+        return ['replaced' => $replaced, 'moved' => $moved];
+    }
+
+    /**
+     * Getekende apparaten (eigen of uit de kluis) die waarschijnlijk hetzelfde zijn als
+     * een apparaat dat UniFi/UISP nu ziet. Zeker: zelfde kluis-apparaat of MAC-adres.
+     * Waarschijnlijk: zelfde naam of IP-adres (dat bevestig je zelf).
+     *
+     * @return list<array{old:int, new:int, sure:bool, why:string, old_name:string, new_name:string}>
+     */
+    public static function matches(int $networkSiteId): array
+    {
+        $nodes = self::nodes($networkSiteId);
+        $drawn = array_values(array_filter($nodes, static fn ($n) => in_array($n['platform'], ['manual', 'vault'], true)));
+        $real  = array_values(array_filter($nodes, static fn ($n) => in_array($n['platform'], Network::MONITORED, true)));
+        if (! $drawn || ! $real) {
+            return [];
+        }
+        $norm = static fn ($s) => preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $s));
+        // Namen: wat de topologie toont (kluisnaam) én wat het platform zelf zegt
+        $raw   = array_column(model(NetworkDeviceModel::class)->select('id, name')->whereIn('id', array_column($nodes, 'id'))->findAll(), 'name', 'id');
+        $names = static function (array $n) use ($raw, $norm): array {
+            return array_values(array_filter(array_unique([$norm($n['name']), $norm($raw[$n['id']] ?? '')]), static fn ($x) => strlen($x) >= 3));
+        };
+        $out  = [];
+        $used = [];
+        foreach ([true, false] as $sure) {
+            foreach ($drawn as $d) {
+                if (isset($used['o' . $d['id']])) {
+                    continue;
+                }
+                $hits = [];
+                foreach ($real as $r) {
+                    if (isset($used['n' . $r['id']])) {
+                        continue;
+                    }
+                    $why = null;
+                    if ($sure) {
+                        if ($d['device_id'] && $d['device_id'] === $r['device_id']) {
+                            $why = 'zelfde apparaat in de kluis';
+                        } elseif ($d['mac'] && $d['mac'] === $r['mac']) {
+                            $why = 'zelfde MAC-adres';
+                        }
+                    } else {
+                        if (array_intersect($names($d), $names($r))) {
+                            $why = 'zelfde naam';
+                        } elseif ($d['ip'] && $d['ip'] === $r['ip']) {
+                            $why = 'zelfde IP-adres';
+                        }
+                    }
+                    if ($why !== null) {
+                        $hits[] = [$r, $why];
+                    }
+                }
+                if (count($hits) === 1) {
+                    [$r, $why] = $hits[0];
+                    $out[] = ['old' => $d['id'], 'new' => $r['id'], 'sure' => $sure, 'why' => $why, 'old_name' => $d['name'], 'new_name' => $r['name']];
+                    $used['o' . $d['id']] = true;
+                    $used['n' . $r['id']] = true;
+                }
+            }
+        }
+        $ignored = json_decode((string) Network::setting('topology.notSame'), true) ?: [];
+
+        return array_values(array_filter($out, static fn ($m) => $m['sure'] || ! in_array($m['old'] . '-' . $m['new'], $ignored, true)));
+    }
+
+    /** Voorstel "zelfde apparaat" afwijzen */
+    public static function rejectMatch(int $oldId, int $newId): void
+    {
+        $list   = json_decode((string) Network::setting('topology.notSame'), true) ?: [];
+        $list[] = $oldId . '-' . $newId;
+        Setting::set('topology.notSame', json_encode(array_values(array_unique($list))));
+    }
+
+    /**
+     * Getekend apparaat vervangen door het echte: wat eronder hing, hangt nu aan het
+     * echte apparaat (met dezelfde poorten); de getekende verbinding naar boven gaat
+     * over (vast, zodat je tekening blijft; wat UniFi ziet blijft zichtbaar).
+     */
+    public static function replaceNode(int $oldId, int $newId): void
+    {
+        $old = model(NetworkDeviceModel::class)->find($oldId);
+        $new = model(NetworkDeviceModel::class)->find($newId);
+        if (! $old || ! $new || ! in_array($old['platform'], ['manual', 'vault'], true) || ! in_array($new['platform'], Network::MONITORED, true)) {
+            throw new RuntimeException('Alleen een getekend apparaat kan door een UniFi/UISP-apparaat vervangen worden.');
+        }
+        $lm = model(NetworkLinkModel::class);
+        $db = db_connect();
+        $db->transStart();
+        $db->table('network_links')->where('parent_id', $oldId)->update(['parent_id' => $newId]);
+        $db->table('network_links')->where('auto_parent_id', $oldId)->update(['auto_parent_id' => null]);
+        $ol = $lm->where('network_device_id', $oldId)->first();
+        if ($ol && $ol['parent_id'] && (int) $ol['parent_id'] !== $newId) {
+            self::upsert($newId, ['parent_id' => $ol['parent_id'], 'parent_port' => $ol['parent_port'], 'local_port' => $ol['local_port'], 'link_type' => $ol['link_type'],
+                'locked' => 1, 'note' => $ol['note']]);
+        }
+        $db->table('network_links')->where('network_device_id', $oldId)->delete();
+        if ($old['device_id'] && ! $new['device_id']) {
+            model(NetworkDeviceModel::class)->update($newId, ['device_id' => $old['device_id']]);
+        }
+        model(NetworkDeviceModel::class)->delete($oldId);
+        $db->transComplete();
+    }
+
+    /**
+     * Na een synchronisatie: kluis-apparaten die als losse knoop getekend staan en die
+     * UniFi/UISP nu kent (via MAC/serienummer aan hetzelfde kluis-apparaat gekoppeld),
+     * vervangen door het echte apparaat.
+     */
+    public static function replaceKnown(): int
+    {
+        $n = 0;
+        $manual = array_flip(array_map('intval', array_column(model(NetworkSiteModel::class)->select('id')->where('platform', 'manual')->findAll(), 'id')));
+        foreach (model(NetworkDeviceModel::class)->where('platform', 'vault')->where('device_id IS NOT NULL', null, false)->findAll() as $v) {
+            if (isset($manual[(int) $v['network_site_id']])) {
+                continue; // eigen topologie: gaat pas samen als de locatie UniFi/UISP krijgt
+            }
+            $real = model(NetworkDeviceModel::class)->whereIn('platform', Network::MONITORED)->where('device_id', $v['device_id'])->where('gone', 0)->first();
+            if ($real) {
+                try {
+                    self::replaceNode((int) $v['id'], (int) $real['id']);
+                    $n++;
+                } catch (Throwable $e) {
+                    log_message('error', 'Topologie vervangen: ' . $e->getMessage());
+                }
+            }
+        }
+
+        return $n;
+    }
+
     private static function upsert(int $childId, array $set): void
     {
         $m = model(NetworkLinkModel::class);

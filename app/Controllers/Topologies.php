@@ -42,6 +42,9 @@ class Topologies extends BaseController
             'parts'   => $parts,
             'manage'  => user_can('vault.manage'),
             'lastAt'  => (int) Network::setting('topology.at.' . $site['id']) ?: null,
+            'manual'  => $site['platform'] === 'manual',
+            'realSite' => $site['platform'] === 'manual' && $site['site_id'] ? Topology::realSiteFor((int) $site['site_id']) : null,
+            'matches' => user_can('vault.manage') ? array_values(array_filter(Topology::matches((int) $site['id']), static fn ($m) => ! $m['sure'])) : [],
         ], 'Topologie · ' . $site['name']);
     }
 
@@ -181,6 +184,93 @@ class Topologies extends BaseController
         }
 
         return $this->json(['nodes' => Topology::nodes((int) $site['id']), 'notes' => $notes]);
+    }
+
+    /** Topologie beginnen voor een locatie zonder UniFi/UISP */
+    public function createForLocation($locationId)
+    {
+        $loc = $this->findOr404(SiteModel::class, $locationId);
+        if ($real = Topology::realSiteFor((int) $loc['id'])) {
+            return redirect()->to(site_url('netwerk/topologie/' . Topology::primary((int) $real['id'])));
+        }
+        try {
+            $id = Topology::createManual((int) $loc['id']);
+        } catch (Throwable $e) {
+            return $this->back($e->getMessage(), 'error', site_url('klanten/' . $loc['customer_id']));
+        }
+
+        return $this->back('Topologie gemaakt. De apparaten uit de kluis van deze locatie staan er al in: sleep ze naar het apparaat waar ze aan hangen, en voeg zelf modem, switches en dergelijke toe.', 'message', site_url('netwerk/topologie/' . $id));
+    }
+
+    /** Eigen topologie laten opgaan in de UniFi/UISP-site van dezelfde locatie */
+    public function absorb($id)
+    {
+        $site = $this->findOr404(NetworkSiteModel::class, $id);
+        $real = $site['platform'] === 'manual' && $site['site_id'] ? Topology::realSiteFor((int) $site['site_id']) : null;
+        if (! $real) {
+            return $this->back('Er is (nog) geen UniFi- of UISP-site op deze locatie.', 'error', site_url('netwerk/topologie/' . $id));
+        }
+        try {
+            $r = Topology::absorbManual((int) $site['id'], (int) $real['id']);
+        } catch (Throwable $e) {
+            return $this->back($e->getMessage(), 'error', site_url('netwerk/topologie/' . $id));
+        }
+
+        return $this->back(self::absorbMessage($r), 'message', site_url('netwerk/topologie/' . Topology::primary((int) $real['id'])));
+    }
+
+    public static function absorbMessage(array $r): string
+    {
+        return 'Je getekende topologie is samengevoegd met de UniFi/UISP-site: ' . $r['moved'] . ($r['moved'] === 1 ? ' apparaat' : ' apparaten') . ' meegenomen'
+            . ($r['replaced'] ? ', waarvan ' . $r['replaced'] . ' meteen vervangen door het echte apparaat' : '') . '. Controleer de voorstellen bovenaan de topologie.';
+    }
+
+    /** Getekend apparaat vervangen door het echte (of: niet hetzelfde) */
+    public function replace($id)
+    {
+        $site = $this->findOr404(NetworkSiteModel::class, $id);
+        $old  = (int) $this->request->getPost('old');
+        $new  = (int) $this->request->getPost('new');
+        $ok   = false;
+        foreach (Topology::matches((int) $site['id']) as $m) {
+            $ok = $ok || ($m['old'] === $old && $m['new'] === $new);
+        }
+        if (! $ok) {
+            return $this->back('Dat voorstel bestaat niet (meer).', 'error', site_url('netwerk/topologie/' . $id));
+        }
+        try {
+            if ($this->request->getPost('reject')) {
+                Topology::rejectMatch($old, $new);
+
+                return $this->back('Oké, die worden niet meer als hetzelfde voorgesteld.', 'message', site_url('netwerk/topologie/' . $id));
+            }
+            Topology::replaceNode($old, $new);
+        } catch (Throwable $e) {
+            return $this->back($e->getMessage(), 'error', site_url('netwerk/topologie/' . $id));
+        }
+
+        return $this->back('Vervangen: de verbindingen gaan nu via het echte apparaat.', 'message', site_url('netwerk/topologie/' . $id));
+    }
+
+    /** Eigen topologie helemaal weggooien (getekende apparaten weg, kluis-apparaten zelf blijven) */
+    public function deleteManual($id)
+    {
+        $site = $this->findOr404(NetworkSiteModel::class, $id);
+        if ($site['platform'] !== 'manual') {
+            return $this->back('Alleen een eigen topologie kun je verwijderen.', 'error', site_url('netwerk/topologie/' . $id));
+        }
+        $db  = db_connect();
+        $ids = array_column($db->table('network_devices')->select('id')->where('network_site_id', $site['id'])->whereIn('platform', ['manual', 'vault'])->get()->getResultArray(), 'id');
+        if ($ids) {
+            $db->table('network_links')->whereIn('network_device_id', $ids)->delete();
+            $db->table('network_links')->whereIn('parent_id', $ids)->update(['parent_id' => null]);
+            $db->table('network_devices')->whereIn('id', $ids)->delete();
+        }
+        $db->table('network_links')->where('view_site_id', $site['id'])->update(['view_site_id' => null]);
+        model(NetworkSiteModel::class)->delete($site['id']);
+        $loc = $site['site_id'] ? model(SiteModel::class)->find($site['site_id']) : null;
+
+        return $this->back('Topologie verwijderd.', 'message', $loc ? site_url('klanten/' . $loc['customer_id']) : site_url('netwerk'));
     }
 
     private function inView(int $networkDeviceId, int $siteId): bool

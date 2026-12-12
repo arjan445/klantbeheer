@@ -367,6 +367,11 @@ class Network
         if ($results !== []) {
             $linked = self::autoLink();
             try {
+                Topology::replaceKnown(); // getekende kluis-apparaten die UniFi/UISP nu kent
+            } catch (Throwable $e) {
+                log_message('error', 'Topologie: ' . $e->getMessage());
+            }
+            try {
                 Topology::refreshUnifi(); // alleen sites die aan de beurt zijn (eens per 6 uur)
             } catch (Throwable $e) {
                 log_message('error', 'Topologie UniFi: ' . $e->getMessage());
