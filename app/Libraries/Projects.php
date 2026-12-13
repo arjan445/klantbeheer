@@ -13,8 +13,8 @@ use App\Models\TimeEntryModel;
  * Projecten en nacalculatie.
  *
  * Begroot = de geaccepteerde offertes van het project (meerwerk is een extra
- * offerte). Is er nog niets geaccepteerd, dan de laatste offerte als voorlopige
- * begroting. Calculaties zijn intern rekenwerk en tellen niet mee.
+ * offerte). Is er nog niets geaccepteerd, dan alle offertes behalve de afgewezen,
+ * als voorlopige begroting. Calculaties zijn intern rekenwerk en tellen niet mee.
  *
  * Werkelijk = uren op het project × kostprijs per uur, materiaalinkoop op het
  * project, en overige kosten.
@@ -71,7 +71,7 @@ class Projects
         $basis    = 'geaccepteerd';
         $use      = $accepted;
         if ($use === [] && $offers !== []) {
-            $use   = [end($offers)];
+            $use   = $offers;
             $basis = 'voorlopig';
         } elseif ($use === []) {
             $basis = 'geen';

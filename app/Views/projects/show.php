@@ -59,7 +59,7 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
 <?php // ---- Nacalculatie ---- ?>
 <div class="row g-3 mb-3 km-hide">
     <div class="col-6 col-lg-3"><div class="tile"><div class="tile-label">Opdracht</div><div class="tile-value"><?= euro($plan['revenue']) ?></div>
-        <div class="tile-sub"><?= match ($calc['basis']) { 'geaccepteerd' => count($calc['used']) . ' geaccepteerde offerte' . (count($calc['used']) === 1 ? '' : 's'), 'voorlopig' => 'voorlopig: nog niets geaccepteerd', default => 'nog geen offerte' } ?><?= abs($calc['invoiced'] ?? 0) > 0.004 ? '<br>gefactureerd ' . euro($calc['invoiced']) : '' ?></div></div></div>
+        <div class="tile-sub"><?= match ($calc['basis']) { 'geaccepteerd' => count($calc['used']) . ' geaccepteerde offerte' . (count($calc['used']) === 1 ? '' : 's'), 'voorlopig' => 'voorlopig: ' . count($calc['used']) . ' offerte' . (count($calc['used']) === 1 ? '' : 's') . ', nog niets geaccepteerd', default => 'nog geen offerte' } ?><?= abs($calc['invoiced'] ?? 0) > 0.004 ? '<br>gefactureerd ' . euro($calc['invoiced']) : '' ?></div></div></div>
     <div class="col-6 col-lg-3"><div class="tile"><div class="tile-label">Marge begroot</div><div class="tile-value"><?= euro($plan['margin']) ?></div><div class="tile-sub"><?= $pct($plan['revenue'], $plan['margin']) ?> van de opdracht</div></div></div>
     <div class="col-6 col-lg-3"><div class="tile <?= $real['margin'] < $plan['margin'] - 0.005 ? ($real['margin'] < 0 ? 'tile-bad' : 'tile-warnc') : 'tile-good' ?>"><div class="tile-label">Marge werkelijk</div><div class="tile-value"><?= euro($real['margin']) ?></div><div class="tile-sub"><?= $pct($real['revenue'], $real['margin']) ?> · <?= $diff($plan['margin'], $real['margin'], false) ?> t.o.v. begroot</div></div></div>
     <div class="col-6 col-lg-3"><div class="tile"><div class="tile-label">Uren</div><div class="tile-value"><?= $num($real['hours']) ?><span class="fs-6 text-muted"> / <?= $num($plan['hours']) ?></span></div>
@@ -82,7 +82,7 @@ $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] 
         </tbody>
     </table>
     </div></div>
-    <?php if ($calc['basis'] !== 'geaccepteerd') : ?><div class="card-footer small text-muted"><?= $calc['basis'] === 'voorlopig' ? 'Begroot is voorlopig de laatste offerte; zet de offerte op "Geaccepteerd" voor de echte opdracht.' : 'Nog geen offerte in dit project: maak er een aan om te kunnen vergelijken.' ?> Opbrengst = wat er in de offertes staat.</div><?php endif ?>
+    <?php if ($calc['basis'] !== 'geaccepteerd') : ?><div class="card-footer small text-muted"><?= $calc['basis'] === 'voorlopig' ? 'Begroot is voorlopig alle offertes samen (behalve afgewezen); zet offertes op "Geaccepteerd" voor de echte opdracht.' : 'Nog geen offerte in dit project: maak er een aan om te kunnen vergelijken.' ?> Opbrengst = wat er in de offertes staat.</div><?php endif ?>
 </div>
 
 <?php // ---- Tabbladen ---- ?>
