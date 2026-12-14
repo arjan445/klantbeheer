@@ -29,7 +29,7 @@ $vat = array_map(static fn ($v) => ['label' => $v[0], 'rate' => $v[1]], Invoices
         <h3 class="mb-0"><?= $isCredit ? 'Creditnota' : 'Factuur' ?> <span class="badge text-bg-secondary fs-6 align-middle">concept</span></h3>
         <div class="text-muted"><a href="<?= site_url('klanten/' . $customer['id']) ?>"><?= esc($customer['name']) ?></a>
             <?php if ($original) : ?>· voor factuur <a href="<?= site_url('facturen/' . $original['id']) ?>"><?= esc($original['number']) ?></a><?php endif ?>
-            · krijgt nummer <?= esc(Invoices::peekNumber($inv['invoice_date'] ?: null)) ?> bij definitief maken</div>
+            · <?= \App\Libraries\MoneybirdShadow::enabled() ? 'krijgt het nummer van Moneybird bij definitief maken' : 'krijgt nummer ' . esc(Invoices::peekNumber($inv['invoice_date'] ?: null)) . ' bij definitief maken' ?></div>
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <a href="<?= site_url('facturen/' . $inv['id'] . '/pdf') ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" id="inv-preview"><i class="bi bi-file-earmark-pdf"></i> Voorbeeld PDF</a>
@@ -86,10 +86,16 @@ $vat = array_map(static fn ($v) => ['label' => $v[0], 'rate' => $v[1]], Invoices
         <?php if ($manage) : ?>
         <div class="d-flex gap-2 flex-wrap">
             <button class="btn btn-outline-primary" name="after" value=""><i class="bi bi-check-lg"></i> Opslaan</button>
+            <?php if (\App\Libraries\MoneybirdShadow::enabled()) : ?>
+            <button class="btn btn-primary" name="after" value="definitief" data-final><i class="bi bi-send"></i> Definitief en via Moneybird versturen</button>
+        </div>
+        <div class="small text-muted">Schaduw met Moneybird: de factuur wordt in Moneybird aangemaakt en door Moneybird gemaild, met het nummer van Moneybird. Daarna niet meer te wijzigen (alleen crediteren).</div>
+            <?php else : ?>
             <button class="btn btn-primary" name="after" value="versturen" data-final><i class="bi bi-send"></i> Definitief en versturen</button>
             <button class="btn btn-outline-primary" name="after" value="definitief" data-final><i class="bi bi-lock"></i> Alleen definitief</button>
         </div>
         <div class="small text-muted">Definitief = vast nummer, PDF bewaard; daarna niet meer te wijzigen (alleen crediteren).</div>
+            <?php endif ?>
         <?php endif ?>
     </div>
 </div>

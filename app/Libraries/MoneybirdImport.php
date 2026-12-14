@@ -308,11 +308,14 @@ class MoneybirdImport
         ];
         $db = db_connect();
         $db->transStart();
+        // Gemaakt in klantbeheer en via Moneybird verstuurd (schaduw)? Dan blijven klant, regels en
+        // koppelingen van klantbeheer; alleen nummer, datums en betalingen komen uit Moneybird.
+        $own = $inv && model(InvoiceItemModel::class)->where('invoice_id', $inv['id'])->where('source !=', 'moneybird')->countAllResults() > 0;
         if ($inv) {
             if ($inv['status'] === 'concept') {
                 throw new RuntimeException('staat als concept in klantbeheer');
             }
-            model(InvoiceModel::class)->update($inv['id'], $row);
+            model(InvoiceModel::class)->update($inv['id'], $own ? ['number' => $num, 'invoice_date' => $date, 'due_date' => $due] : $row);
             $id = (int) $inv['id'];
             $new = false;
         } else {
@@ -320,9 +323,11 @@ class MoneybirdImport
             $new = true;
         }
         // Regels: per Moneybird-regel het exacte bedrag excl. btw (aantal × prijs staat in de omschrijving)
-        model(InvoiceItemModel::class)->where('invoice_id', $id)->delete();
+        if (! $own) {
+            model(InvoiceItemModel::class)->where('invoice_id', $id)->delete();
+        }
         $incTax = ! empty($d['prices_are_incl_tax']);
-        foreach (array_values($d['details'] ?? []) as $i => $det) {
+        foreach ($own ? [] : array_values($d['details'] ?? []) as $i => $det) {
             $tot  = $det['total_price_excl_tax_with_discount'] ?? null;
             $qty  = (float) ($det['amount_decimal'] ?? (is_numeric($det['amount'] ?? null) ? $det['amount'] : 1));
             $code = self::vatCode(isset($det['tax_rate_id']) ? (string) $det['tax_rate_id'] : null) ?? '21';

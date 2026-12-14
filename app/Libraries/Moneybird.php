@@ -113,6 +113,23 @@ class Moneybird
         ]);
     }
 
+    /** Verkoopfactuur aanmaken (concept) met de velden zoals Moneybird ze kent */
+    public function createSalesInvoice(array $invoice): array
+    {
+        return $this->request('POST', 'sales_invoices', null, ['sales_invoice' => $invoice]);
+    }
+
+    /**
+     * Factuur versturen: Moneybird geeft hem zijn nummer. delivery_method Email (Moneybird mailt)
+     * of Manual (alleen als verstuurd zetten).
+     */
+    public function sendSalesInvoice(string $id, string $deliveryMethod = 'Email', ?string $email = null): array
+    {
+        return $this->request('PATCH', 'sales_invoices/' . rawurlencode($id) . '/send_invoice', null, ['sales_invoice_sending' => array_filter([
+            'delivery_method' => $deliveryMethod, 'email_address' => $email,
+        ], static fn ($v) => $v !== null && $v !== '')]);
+    }
+
     public function estimateUrl(string $estimateId): string
     {
         return 'https://moneybird.com/' . rawurlencode($this->administrationId) . '/estimates/' . rawurlencode($estimateId);

@@ -57,6 +57,7 @@ class Invoices
         'invoice.term'     => '14',
         'invoice.footer'   => 'Op al onze diensten zijn onze algemene voorwaarden van toepassing.',
         'invoice.mode'     => 'moneybird', // abonnementen factureren via moneybird | crm
+        'invoice.shadow'   => '0', // 1 = schaduw met Moneybird: definitief = in Moneybird aanmaken en daar versturen
         'invoice.mailSubject'  => 'Factuur {nummer} van {bedrijf}',
         'invoice.mailBody'     => "Beste {aanhef},\n\nIn de bijlage vind je factuur {nummer} van {datum} voor een bedrag van {bedrag}.\nWil je dit bedrag vóór {vervaldatum} overmaken op {iban} t.n.v. {bedrijf}, onder vermelding van het factuurnummer?\n\nMet vriendelijke groet,\n{bedrijf}",
         'invoice.remindSubject' => 'Herinnering: factuur {nummer} van {bedrijf}',
@@ -279,7 +280,11 @@ class Invoices
     /**
      * Concept definitief maken: nummer, datum, vervaldatum, klantgegevens vastleggen, PDF bewaren.
      */
-    public static function finalize(int $id, ?string $date = null): array
+    /**
+     * @param bool $viaMoneybird schaduw met Moneybird: tijdelijk nummer "MB-<id>" (geen eigen
+     *                           nummer verbruikt); MoneybirdShadow::push() zet het Moneybird-nummer erop
+     */
+    public static function finalize(int $id, ?string $date = null, bool $viaMoneybird = false): array
     {
         $inv = model(InvoiceModel::class)->find($id);
         if (! $inv || $inv['status'] !== 'concept') {
@@ -301,7 +306,7 @@ class Invoices
         $db = db_connect();
         for ($try = 0; $try < 5; $try++) {
             $n      = self::counterFor($year) + 1;
-            $number = self::format($n, $year);
+            $number = $viaMoneybird ? 'MB-' . $id : self::format($n, $year);
             $ok = false;
             try {
                 $db->transStart();
@@ -322,7 +327,9 @@ class Invoices
                     'total_incl'   => $t['incl'],
                     'finalized_at' => date('Y-m-d H:i:s'),
                 ]);
-                Setting::set('invoice.counter.' . $year, (string) $n);
+                if (! $viaMoneybird) {
+                    Setting::set('invoice.counter.' . $year, (string) $n);
+                }
                 $db->transComplete();
             } catch (Throwable $e) {
                 log_message('warning', 'Factuurnummer ' . $number . ' bezet, volgende proberen: ' . $e->getMessage());
@@ -339,8 +346,21 @@ class Invoices
             }
         }
         $inv = model(InvoiceModel::class)->find($id);
+        if ($viaMoneybird) {
+            self::log($id, 'Definitief gemaakt, naar Moneybird');
+
+            return $inv; // verrekenen en PDF na het versturen via Moneybird (settle())
+        }
         self::log($id, 'Definitief gemaakt als ' . $inv['number']);
 
+        return self::settle($id);
+    }
+
+    /** Na definitief: creditnota verrekenen, nul-factuur betaald, PDF bewaren */
+    public static function settle(int $id): array
+    {
+        $inv  = model(InvoiceModel::class)->find($id);
+        $date = (string) $inv['invoice_date'];
         // Creditnota: verrekenen met de oorspronkelijke factuur
         if ($inv['kind'] === 'creditnota' && $inv['credit_of']) {
             $orig = model(InvoiceModel::class)->find($inv['credit_of']);
@@ -355,9 +375,18 @@ class Invoices
         if ((float) $inv['total_incl'] === 0.0) {
             model(InvoiceModel::class)->update($id, ['status' => 'betaald', 'paid_at' => $date]);
         }
-        self::storePdf($id);
+        if (! $inv['external_id']) {
+            self::storePdf($id);
+        }
 
         return model(InvoiceModel::class)->find($id);
+    }
+
+    /** Definitief maken ongedaan (alleen als het versturen via Moneybird mislukte) */
+    public static function unfinalize(int $id): void
+    {
+        model(InvoiceModel::class)->update($id, ['status' => 'concept', 'number' => null, 'finalized_at' => null]);
+        self::log($id, 'Terug naar concept (Moneybird mislukt)');
     }
 
     // ------------------------------------------------------------------ PDF

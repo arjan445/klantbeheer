@@ -41,11 +41,21 @@ foreach ($items as $i) {
     <div class="d-flex gap-2 flex-wrap">
         <a href="<?= site_url('facturen/' . $inv['id'] . '/pdf?download=1') ?>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i> PDF</a>
         <?php if ($manage) : ?>
+            <?php $mbExt = $inv['external_id'] && str_starts_with((string) $inv['external_id'], 'mb:') ? substr((string) $inv['external_id'], 3) : null; ?>
+            <?php if ($mbExt) : ?>
+            <a href="<?= esc((new \App\Libraries\Moneybird())->invoiceUrl($mbExt), 'attr') ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-right"></i> In Moneybird</a>
+            <?php else : ?>
             <a href="<?= site_url('facturen/' . $inv['id'] . '/versturen') ?>" class="btn btn-sm <?= $inv['sent_at'] ? 'btn-outline-primary' : 'btn-primary' ?>"><i class="bi bi-send"></i> <?= $inv['sent_at'] ? 'Opnieuw versturen' : 'Versturen' ?></a>
             <?php if (! $isCredit && $inv['status'] === 'open' && $inv['sent_at']) : ?><a href="<?= site_url('facturen/' . $inv['id'] . '/versturen?herinnering=1') ?>" class="btn btn-sm <?= $late ? 'btn-warning' : 'btn-outline-warning' ?>"><i class="bi bi-bell"></i> Herinnering</a><?php endif ?>
+            <?php endif ?>
             <div class="dropdown">
                 <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-label="Meer"><i class="bi bi-three-dots"></i></button>
                 <ul class="dropdown-menu dropdown-menu-end">
+                    <?php if (! $mbExt && \App\Libraries\MoneybirdShadow::enabled()) : ?>
+                    <li><form method="post" action="<?= site_url('facturen/' . $inv['id'] . '/naar-moneybird') ?>" onsubmit="return confirm('Naar Moneybird en door Moneybird laten mailen? De factuur krijgt het nummer van Moneybird.')"><?= csrf_field() ?><input type="hidden" name="delivery" value="Email"><button class="dropdown-item"><i class="bi bi-send"></i> Naar Moneybird en laten mailen</button></form></li>
+                    <li><form method="post" action="<?= site_url('facturen/' . $inv['id'] . '/naar-moneybird') ?>" onsubmit="return confirm('Naar Moneybird zonder te mailen (als verstuurd)? De factuur krijgt het nummer van Moneybird.')"><?= csrf_field() ?><input type="hidden" name="delivery" value="Manual"><button class="dropdown-item"><i class="bi bi-cloud-upload"></i> Naar Moneybird, niet mailen</button></form></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <?php endif ?>
                     <?php if (! $isCredit) : ?><li><form method="post" action="<?= site_url('facturen/' . $inv['id'] . '/crediteren') ?>" onsubmit="return confirm('Creditnota maken voor deze factuur?')"><?= csrf_field() ?><button class="dropdown-item"><i class="bi bi-arrow-counterclockwise"></i> Crediteren</button></form></li><?php endif ?>
                     <?php if (in_array($inv['status'], ['open', 'oninbaar'], true)) : ?><li><form method="post" action="<?= site_url('facturen/' . $inv['id'] . '/oninbaar') ?>" onsubmit="return confirm('<?= $inv['status'] === 'open' ? 'Afboeken als oninbaar?' : 'Weer op open zetten?' ?>')"><?= csrf_field() ?><button class="dropdown-item"><i class="bi bi-x-octagon"></i> <?= $inv['status'] === 'open' ? 'Afboeken als oninbaar' : 'Weer op open zetten' ?></button></form></li><?php endif ?>
                 </ul>
