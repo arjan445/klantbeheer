@@ -13,6 +13,14 @@
         </select>
     </div>
     <div class="mb-3"><label class="form-label">Registrar (als het domein niet bij jou staat)</label><input name="registrar" class="form-control" value="<?= esc($d['registrar'] ?? '') ?>" placeholder="Bijv. TransIP (klant zelf), Hostnet"></div>
+    <?php if (\App\Libraries\WordpressUpdates::ready()) : ?>
+    <div class="mb-3 p-3 bg-light rounded">
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="wordpress" value="1" id="wp-on" <?= ! empty($d['wordpress']) ? 'checked' : '' ?> onchange="document.getElementById('wp-more').hidden = ! this.checked">
+            <label class="form-check-label" for="wp-on"><i class="bi bi-wordpress"></i> WordPress-site (komt in de maandelijkse herinnering voor updates)</label></div>
+        <div id="wp-more" class="mt-2" <?= empty($d['wordpress']) ? 'hidden' : '' ?>><label class="form-label small">Beheer-URL <span class="text-muted">(leeg = https://<?= esc($d['name'] ?? 'domein') ?>/wp-admin/)</span></label>
+            <input name="wp_admin_url" class="form-control form-control-sm" value="<?= esc($d['wp_admin_url'] ?? '', 'attr') ?>" placeholder="bijv. https://klant.nl/beheer/ (verborgen login)"></div>
+    </div>
+    <?php endif ?>
     <div class="mb-3"><label class="form-label">Notities</label><textarea name="notes" rows="3" class="form-control" placeholder="Bijv. DNS bij Cloudflare, mail via Microsoft 365"><?= esc($d['notes'] ?? '') ?></textarea></div>
     <button class="btn btn-primary">Opslaan</button>
 </div></form>

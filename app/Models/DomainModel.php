@@ -9,7 +9,7 @@ class DomainModel extends Model
     protected $table         = 'domains';
     protected $returnType    = 'array';
     protected $useTimestamps = true;
-    protected $allowedFields = ['customer_id', 'name', 'registrar', 'notes'];
+    protected $allowedFields = ['customer_id', 'name', 'registrar', 'notes', 'wordpress', 'wp_admin_url', 'wp_updated_at'];
 
     /** "https://www.Klant.nl/" -> "klant.nl" */
     public static function normalize(?string $name): string

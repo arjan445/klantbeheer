@@ -92,6 +92,8 @@ $routes->group('domeinen', ['filter' => 'can:billing.view'], static function ($r
     $routes->match(['GET', 'POST'], 'snel', [Domains::class, 'quick'], ['filter' => 'can:billing.manage']);
     $routes->match(['GET', 'POST'], '(:num)/bewerken', [Domains::class, 'edit/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('(:num)/verwijderen', [Domains::class, 'delete/$1'], ['filter' => 'can:billing.manage']);
+    $routes->post('wordpress/bijgewerkt', [Domains::class, 'wpUpdated'], ['filter' => 'can:billing.manage']);
+    $routes->post('wordpress/instellingen', [Domains::class, 'wpSettings'], ['filter' => 'can:billing.manage']);
 });
 
 // DSD Europe-licenties
