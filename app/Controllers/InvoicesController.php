@@ -172,6 +172,9 @@ class InvoicesController extends BaseController
 
     public function finalize($id, bool $thenSend = false)
     {
+        if (\App\Libraries\MoneybirdShadow::enabled()) {
+            return $this->finalizeViaMoneybird((int) $id);
+        }
         try {
             $inv = Invoices::finalize((int) $id);
         } catch (Throwable $e) {
@@ -182,6 +185,44 @@ class InvoicesController extends BaseController
         }
 
         return $this->back(($inv['kind'] === 'creditnota' ? 'Creditnota ' : 'Factuur ') . $inv['number'] . ' is definitief.', 'message', site_url('facturen/' . $id));
+    }
+
+    /** Schaduw met Moneybird: definitief, in Moneybird aanmaken en daar laten mailen */
+    private function finalizeViaMoneybird(int $id)
+    {
+        try {
+            Invoices::finalize($id, null, true);
+        } catch (Throwable $e) {
+            return $this->back($e->getMessage(), 'error', site_url('facturen/' . $id));
+        }
+        try {
+            $r = \App\Libraries\MoneybirdShadow::push($id);
+        } catch (Throwable $e) {
+            if (! model(InvoiceModel::class)->find($id)['external_id']) {
+                Invoices::unfinalize($id);
+
+                return $this->back('Naar Moneybird lukte niet, de factuur is weer een concept: ' . $e->getMessage(), 'error', site_url('facturen/' . $id));
+            }
+
+            return $this->back($e->getMessage(), 'error', site_url('facturen/' . $id));
+        }
+        $inv = Invoices::settle($id);
+
+        return $this->back(($inv['kind'] === 'creditnota' ? 'Creditnota ' : 'Factuur ') . $r['number'] . ' staat in Moneybird en is door Moneybird verstuurd.' . ($r['warning'] ? ' ' . $r['warning'] : ''), $r['warning'] ? 'error' : 'message', site_url('facturen/' . $id));
+    }
+
+    /** Bestaande definitieve factuur alsnog naar Moneybird */
+    public function toMoneybird($id)
+    {
+        $inv = $this->findOr404(InvoiceModel::class, $id);
+        try {
+            $r = \App\Libraries\MoneybirdShadow::push((int) $inv['id'], $this->request->getPost('delivery') === 'Manual' ? 'Manual' : 'Email');
+            Invoices::settle((int) $inv['id']);
+        } catch (Throwable $e) {
+            return $this->back($e->getMessage(), 'error', site_url('facturen/' . $id));
+        }
+
+        return $this->back('Staat nu in Moneybird als ' . $r['number'] . ($this->request->getPost('delivery') === 'Manual' ? ' (niet opnieuw gemaild).' : ' en is door Moneybird gemaild.') . ($r['warning'] ? ' ' . $r['warning'] : ''), $r['warning'] ? 'error' : 'message', site_url('facturen/' . $id));
     }
 
     public function delete($id)
@@ -353,7 +394,7 @@ class InvoicesController extends BaseController
         if ($this->request->is('post')) {
             foreach (array_keys(Invoices::SETTINGS + \App\Libraries\QuoteSender::SETTINGS) as $k) {
                 $field = str_replace('.', '_', $k);
-                if ($k === 'invoice.autoRemind') {
+                if ($k === 'invoice.autoRemind' || $k === 'invoice.shadow') {
                     Setting::set($k, $this->request->getPost($field) ? '1' : '0');
                 } elseif (($v = $this->request->getPost($field)) !== null) {
                     Setting::set($k, trim((string) $v));

@@ -139,6 +139,7 @@ $routes->group('facturen', ['filter' => 'can:billing.view'], static function ($r
     $routes->post('(:num)/betaling', [$c, 'payment/$1'], $m);
     $routes->post('(:num)/betaling/(:num)/verwijderen', [$c, 'deletePayment/$1/$2'], $m);
     $routes->post('(:num)/crediteren', [$c, 'credit/$1'], $m);
+    $routes->post('(:num)/naar-moneybird', [$c, 'toMoneybird/$1'], $m);
     $routes->post('(:num)/oninbaar', [$c, 'uncollectible/$1'], $m);
 });
 

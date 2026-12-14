@@ -36,6 +36,9 @@ $num = (int) substr($next, -4);
             <option value="moneybird" <?= ($values['invoice.mode'] ?? '') !== 'crm' ? 'selected' : '' ?>>Moneybird (zoals nu)</option>
             <option value="crm" <?= ($values['invoice.mode'] ?? '') === 'crm' ? 'selected' : '' ?>>Klantbeheer</option>
         </select><div class="form-text">Welke knop voorop staat bij Facturatie.</div></div>
+    <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="<?= $f('invoice.shadow') ?>" value="1" id="inv-shadow" <?= ($values['invoice.shadow'] ?? '') === '1' ? 'checked' : '' ?>>
+        <label class="form-check-label" for="inv-shadow"><strong>Schaduw met Moneybird</strong>: facturen maak je hier, en bij definitief maken worden ze in Moneybird aangemaakt en door Moneybird gemaild, met het nummer van Moneybird (één nummerreeks)</label></div>
+        <div class="form-text">Voor de periode dat Moneybird nog leidend is. De klant moet gekoppeld zijn aan een Moneybird-contact. Uitzetten = klantbeheer nummert en mailt zelf.</div></div>
     <?= $ta('invoice.footer', 'Voettekst onder de factuur', 2) ?>
 </div></div></div>
 
