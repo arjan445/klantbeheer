@@ -15,7 +15,8 @@ $subLink = static function (array $s): string {
     <?php foreach ($domains as $d) : ?>
         <?php [$label, $color] = Domains::STATUSES[$d['status']]; ?>
         <tr>
-            <td class="fw-semibold"><a href="https://<?= esc($d['name'], 'attr') ?>" target="_blank" rel="noopener noreferrer" class="text-decoration-none"><?= esc($d['name']) ?> <i class="bi bi-box-arrow-up-right small"></i></a></td>
+            <td class="fw-semibold"><a href="https://<?= esc($d['name'], 'attr') ?>" target="_blank" rel="noopener noreferrer" class="text-decoration-none"><?= esc($d['name']) ?> <i class="bi bi-box-arrow-up-right small"></i></a><?php if (! empty($d['wordpress'])) : ?>
+                <a href="<?= esc(\App\Libraries\WordpressUpdates::adminUrl($d), 'attr') ?>" target="_blank" rel="noopener noreferrer" class="badge text-decoration-none <?= \App\Libraries\WordpressUpdates::doneThisMonth($d) ? 'text-bg-success' : 'text-bg-light border' ?>" title="WordPress-beheer<?= $d['wp_updated_at'] ? ' · laatst bijgewerkt ' . datum($d['wp_updated_at']) : '' ?>"><i class="bi bi-wordpress"></i> WP</a><?php endif ?></td>
             <?php if ($showCustomer) : ?><td><a href="<?= site_url('klanten/' . $d['customer_id']) ?>"><?= esc($d['customer_name']) ?></a><?= ! empty($d['customer_internal']) ? ' <span class="badge text-bg-info">eigen</span>' : '' ?></td><?php endif ?>
             <td><?php foreach ($d['registration'] as $s) : ?><div><?= $subLink($s) ?></div><?php endforeach ?>
                 <?php if ($d['registration'] === []) : ?><span class="text-muted small"><?= $d['registrar'] ? 'extern: ' . esc($d['registrar']) : '—' ?></span><?php endif ?></td>

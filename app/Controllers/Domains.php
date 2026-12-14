@@ -65,13 +65,42 @@ class Domains extends BaseController
     public function index()
     {
         $status  = $this->request->getGet('status');
+        $wp      = (bool) $this->request->getGet('wp');
+        $todoId  = null;
+        try {
+            $todoId = \App\Libraries\WordpressUpdates::ensure();
+        } catch (\Throwable $e) {
+            log_message('error', 'WordPress-taak: ' . $e->getMessage());
+        }
         $domains = self::overview();
         $counts  = array_count_values(array_column($domains, 'status'));
-        if ($status && isset(self::STATUSES[$status])) {
+        $wpCount = count(array_filter($domains, static fn ($d) => ! empty($d['wordpress'])));
+        if ($wp) {
+            $domains = array_values(array_filter($domains, static fn ($d) => ! empty($d['wordpress'])));
+        } elseif ($status && isset(self::STATUSES[$status])) {
             $domains = array_values(array_filter($domains, static fn ($d) => $d['status'] === $status));
         }
 
-        return $this->page('domains/index', ['domains' => $domains, 'status' => $status, 'counts' => $counts], 'Domeinen');
+        return $this->page('domains/index', ['domains' => $domains, 'status' => $status, 'counts' => $counts, 'wp' => $wp, 'wpCount' => $wpCount, 'wpTodo' => $todoId], 'Domeinen');
+    }
+
+    /** WordPress-sites op "bijgewerkt" zetten */
+    public function wpUpdated()
+    {
+        $ids = (array) $this->request->getPost('ids');
+        $n   = \App\Libraries\WordpressUpdates::markUpdated($ids);
+
+        return $this->back($n ? $n . ' site' . ($n === 1 ? '' : 's') . ' bijgewerkt.' : 'Vink eerst de sites aan die je bijgewerkt hebt.', $n ? 'message' : 'error', site_url('domeinen?wp=1'));
+    }
+
+    public function wpSettings()
+    {
+        $p = $this->request->getPost();
+        \App\Libraries\Setting::set('wp.reminder', ! empty($p['reminder']) ? '1' : '0');
+        \App\Libraries\Setting::set('wp.day', (string) max(1, min(28, (int) ($p['day'] ?? 1))));
+        \App\Libraries\Setting::set('wp.time', preg_match('/^\d{2}:\d{2}$/', (string) ($p['time'] ?? '')) ? $p['time'] : '');
+
+        return $this->back('Herinnering opgeslagen. De taak van een volgende maand krijgt deze dag en tijd.', 'message', site_url('domeinen?wp=1'));
     }
 
     public function create()
@@ -104,6 +133,11 @@ class Domains extends BaseController
 
         $post         = $this->nullify($this->request->getPost(['customer_id', 'name', 'registrar', 'notes']));
         $post['name'] = DomainModel::normalize($post['name']);
+        if (\App\Libraries\WordpressUpdates::ready()) {
+            $post['wordpress']    = $this->request->getPost('wordpress') ? 1 : 0;
+            $url                  = trim((string) $this->request->getPost('wp_admin_url'));
+            $post['wp_admin_url'] = $url !== '' && preg_match('#^https?://#i', $url) ? mb_substr($url, 0, 255) : null;
+        }
 
         $unique = 'is_unique[domains.name' . ($existing ? ',id,' . $existing['id'] : '') . ']';
         $valid  = $this->validateData($post, [

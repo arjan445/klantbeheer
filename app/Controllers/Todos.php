@@ -17,6 +17,11 @@ class Todos extends BaseController
 
     public function index()
     {
+        try {
+            \App\Libraries\WordpressUpdates::ensure();
+        } catch (\Throwable $e) {
+            log_message('error', 'WordPress-taak: ' . $e->getMessage());
+        }
         $showDone = (bool) $this->request->getGet('afgerond');
         $model    = model(TodoModel::class);
         $data     = [
@@ -100,6 +105,11 @@ class Todos extends BaseController
             return $this->response->setStatusCode(404)->setBody('Niet gevonden');
         }
 
+        try {
+            \App\Libraries\WordpressUpdates::ensure();
+        } catch (\Throwable $e) {
+            log_message('error', 'WordPress-taak: ' . $e->getMessage());
+        }
         $tz    = new DateTimeZone(self::TZ);
         $utc   = new DateTimeZone('UTC');
         $today = date('Y-m-d');
