@@ -307,3 +307,92 @@
         ['address', 'zipcode', 'city'].forEach(n => { const f = b.form ? b.form.querySelector('[name="' + n + '"]') : document.querySelector('[name="' + n + '"]'); if (f) f.value = a[n] || ''; });
     });
 })();
+
+// ------------------------------------------------------------------
+// Odoo-stijl: app-overzicht en besturingsbalk (kruimelpad + knoppen)
+(function () {
+    const home = document.getElementById('o-home');
+    const btn  = document.getElementById('o-apps-toggle');
+    if (home && btn) {
+        const open = (on) => {
+            home.hidden = !on;
+            document.body.classList.toggle('o-home-open', on);
+            btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+            if (on) (home.querySelector('.o-home-search input') || home.querySelector('.o-app.current') || home.querySelector('.o-app'))?.focus();
+            else btn.focus();
+        };
+        btn.addEventListener('click', () => open(home.hidden));
+        document.getElementById('o-home-close')?.addEventListener('click', () => open(false));
+        home.addEventListener('click', (e) => { if (e.target === home || e.target.classList.contains('o-home-inner')) open(false); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !home.hidden) open(false); });
+    }
+
+    // De kop van de pagina (eventueel "← Terug" + titel + knoppen) naar de besturingsbalk
+    const main = document.getElementById('o-main');
+    const cp   = document.getElementById('o-cp');
+    const bar  = document.getElementById('o-cp-bar');
+    if (!main || !cp || !bar) return;
+    const kids = [...main.children].filter((el) => !el.matches('.alert, script, style, input[type=hidden], template, .o-statusbar-wrap'));
+    const H = 'h1, h2, h3, h4, .dash-greet';
+    let back = null, head = null, wrap = null;
+    for (let i = 0; i < Math.min(kids.length, 3); i++) {
+        const el = kids[i];
+        if (!back && el.matches('a') && el.querySelector('.bi-arrow-left')) { back = el; continue; }
+        if (el.matches(H)) { head = el; wrap = el; break; }
+        if (el.matches('div')) {
+            // Omhulsel zoals <div class="dash"><div class="dash-head">…: één laag dieper kijken
+            const inner = el.firstElementChild;
+            if (inner && inner.matches('div[class*="-head"]')) {
+                const h2 = inner.querySelector(':scope > ' + H.split(', ').join(', :scope > ') + ', :scope > div > h1, :scope > div > h2, :scope > div > h3, :scope > div > h4, :scope > div > .dash-greet');
+                if (h2) { head = h2; wrap = inner; break; }
+            }
+            const h = el.querySelector(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > .dash-greet, :scope > div > h1, :scope > div > h2, :scope > div > h3, :scope > div > h4, :scope > div > .dash-greet');
+            if (h && !el.closest('.card') && !el.matches('.card, .row') ) { head = h; wrap = el; }
+        }
+        break;
+    }
+    if (!head) return;
+    if (!back) {
+        const b = wrap.querySelector('a .bi-arrow-left')?.closest('a');
+        if (b && (b.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING)) back = b;
+    }
+    const isStandalone = wrap === head;
+    if (back) {
+        const crumbs = document.createElement('nav');
+        crumbs.className = 'o-crumbs';
+        crumbs.setAttribute('aria-label', 'Kruimelpad');
+        const a = document.createElement('a');
+        a.href = back.href;
+        a.textContent = back.textContent.trim();
+        const sep = document.createElement('span');
+        sep.className = 'o-crumb-sep';
+        sep.textContent = '/';
+        head.parentNode.insertBefore(crumbs, head);
+        crumbs.append(a, sep, head);
+        back.remove();
+        if (isStandalone) wrap = crumbs;
+    }
+    if (isStandalone) {
+        const row = document.createElement('div');
+        row.className = 'o-cp-row';
+        wrap.parentNode.insertBefore(row, wrap);
+        row.appendChild(wrap);
+        wrap = row;
+    }
+    wrap.classList.remove('mb-1', 'mb-2', 'mb-3', 'mb-4');
+    cp.appendChild(wrap);
+    const sb = main.querySelector(':scope > .o-statusbar-wrap');
+    if (sb) cp.appendChild(sb);
+    bar.hidden = false;
+})();
+
+// Slimme knoppen die een tabblad openen: <a data-open-tab="#t-devices">
+document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-open-tab]');
+    if (!a) return;
+    const btn = document.querySelector('[data-bs-target="' + a.dataset.openTab + '"]');
+    if (!btn || !window.bootstrap) return;
+    e.preventDefault();
+    bootstrap.Tab.getOrCreateInstance(btn).show();
+    btn.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});

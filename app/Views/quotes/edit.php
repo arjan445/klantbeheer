@@ -4,6 +4,8 @@ use App\Controllers\Quotes;
 $manage = user_can('billing.manage');
 ?>
 <?php $project ??= null; $isCalc = ($quote['kind'] ?? 'offerte') === 'calculatie'; ?>
+<?php if (! $isCalc) : ?><?= view('templates/_statusbar', ['stages' => ['concept' => 'Concept', 'verstuurd' => $quote['status'] === 'moneybird' ? 'In Moneybird' : 'Verstuurd', 'geaccepteerd' => 'Geaccepteerd'],
+    'current' => $quote['status'] === 'moneybird' ? 'verstuurd' : $quote['status'], 'bad' => ['afgewezen' => 'Afgewezen']]) ?><?php endif ?>
 <?php if ($project) : ?>
 <a href="<?= site_url('projecten/' . $project['id']) ?>" class="small text-muted"><i class="bi bi-arrow-left"></i> Project <?= esc($project['number']) ?></a>
 <?php else : ?>

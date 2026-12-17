@@ -38,6 +38,8 @@ foreach ($calc['quotes'] as $q) {
 }
 $hoursPct = $plan['hours'] > 0 ? min(100, round($real['hours'] / $plan['hours'] * 100)) : 0;
 ?>
+<?= view('templates/_statusbar', ['stages' => ['offerte' => 'Offerte', 'lopend' => 'Lopend', 'opgeleverd' => 'Opgeleverd', 'afgesloten' => 'Afgesloten'],
+    'current' => $p['status'], 'bad' => ['vervallen' => 'Vervallen']]) ?>
 <a href="<?= site_url('projecten') ?>" class="small text-muted"><i class="bi bi-arrow-left"></i> Projecten</a>
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>

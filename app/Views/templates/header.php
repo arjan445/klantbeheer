@@ -15,14 +15,39 @@
     <script src="<?= base_url('assets/bootstrap/bootstrap.bundle.min.js') ?>"></script>
     <script src="<?= base_url('assets/datatables/dataTables.min.js') ?>"></script>
     <script src="<?= base_url('assets/datatables/dataTables.bootstrap5.min.js') ?>"></script>
-    <link href="<?= base_url('scripts/style.css?ver=26') ?>" rel="stylesheet">
+    <link href="<?= base_url('scripts/style.css?ver=27') ?>" rel="stylesheet">
+    <link href="<?= base_url('scripts/odoo.css?ver=2') ?>" rel="stylesheet">
     <meta name="base-url" content="<?= esc(site_url(), 'attr') ?>">
     <meta name="csrf-name" content="<?= csrf_token() ?>">
     <meta name="csrf-hash" content="<?= csrf_hash() ?>">
 </head>
 <body class="<?= klantmodus() ? 'klantmodus' : '' ?>">
 <?php if (auth()->loggedIn()) : ?>
-<nav class="navbar navbar-expand-lg navbar-dark kb-nav">
+<?php
+$apps    = array_filter(\Config\Apps::all(), static fn ($a) => \Config\Apps::allowed($a['perm']));
+$appKey  = \Config\Apps::current();
+$app     = $apps[$appKey] ?? $apps['dashboard'];
+$req     = service('request');
+$route   = trim(method_exists($req->getUri(), 'getRoutePath') ? $req->getUri()->getRoutePath() : $req->getUri()->getPath(), '/');
+$query   = (string) $req->getUri()->getQuery();
+$activeU = null;
+$bestLen = -1;
+foreach ($app['menu'] as $it) {
+    if ($it === null || ! \Config\Apps::allowed($it[2])) {
+        continue;
+    }
+    [$ip, $iq] = array_pad(explode('?', $it[1], 2), 2, '');
+    $hit = $iq !== '' ? ($route === $ip && str_contains('&' . $query, '&' . $iq)) : ($route === $ip || str_starts_with($route, $ip . '/'));
+    $len = strlen($it[1]) + ($iq !== '' ? 100 : 0);
+    if ($hit && $len > $bestLen) {
+        $bestLen = $len;
+        $activeU = $it[1];
+    }
+}
+$user    = auth()->user();
+$uname   = $user->username ?: $user->email;
+?>
+<header class="o-navbar" id="o-navbar">
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const b = document.getElementById('km-toggle');
@@ -38,108 +63,70 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 </script>
-    <div class="container-fluid">
-        <a class="navbar-brand d-flex align-items-center gap-2" href="<?= site_url('/') ?>"><img src="<?= base_url('img/logo-wit.png') ?>" alt="bongersonline" class="kb-logo"><span class="kb-app d-none d-xl-inline">Klantbeheer</span></a>
-        <button type="button" id="km-toggle" class="btn btn-sm km-btn ms-auto ms-lg-2 me-2 me-lg-0 order-lg-last<?= klantmodus() ? ' active' : '' ?>"
+    <button type="button" class="o-apps-btn" id="o-apps-toggle" aria-label="Alle apps" aria-expanded="false" aria-controls="o-home" title="Alle apps"><i class="bi bi-grid-3x3-gap-fill"></i></button>
+    <a class="o-brand" href="<?= site_url($app['url']) ?>"><span class="o-brand-icon" style="--app:<?= $app['color'] ?>"><i class="bi <?= $app['icon'] ?>"></i></span><span class="o-brand-name"><?= esc($app['label']) ?></span></a>
+    <?php if ($app['menu']) : ?>
+    <nav class="o-menu" aria-label="<?= esc($app['label'], 'attr') ?>">
+        <?php foreach ($app['menu'] as $it) : if ($it === null) { continue; } if (! \Config\Apps::allowed($it[2])) { continue; } ?>
+            <a href="<?= site_url($it[1]) ?>" class="o-menu-item <?= $it[1] === $activeU ? 'active' : '' ?>"><?= esc($it[0]) ?></a>
+        <?php endforeach ?>
+    </nav>
+    <div class="dropdown o-menu-mobile">
+        <button class="o-icon-btn" type="button" data-bs-toggle="dropdown" aria-label="Menu <?= esc($app['label'], 'attr') ?>"><i class="bi bi-list"></i></button>
+        <ul class="dropdown-menu">
+            <?php foreach ($app['menu'] as $it) : ?>
+                <?php if ($it === null) : ?><li><hr class="dropdown-divider"></li><?php continue; endif ?>
+                <?php if (! \Config\Apps::allowed($it[2])) { continue; } ?>
+                <li><a class="dropdown-item <?= $it[1] === $activeU ? 'active' : '' ?>" href="<?= site_url($it[1]) ?>"><?= esc($it[0]) ?></a></li>
+            <?php endforeach ?>
+        </ul>
+    </div>
+    <?php endif ?>
+    <div class="o-nav-right">
+        <?php if (user_can('customers.view')) : ?>
+        <form class="o-search" action="<?= site_url('zoeken') ?>" method="get" role="search">
+            <i class="bi bi-search"></i>
+            <input type="search" name="q" placeholder="Zoek klant, IP, apparaat…" aria-label="Zoeken" value="<?= esc($req->getGet('q') ?? '') ?>">
+        </form>
+        <?php endif ?>
+        <button type="button" id="km-toggle" class="o-icon-btn km-btn<?= klantmodus() ? ' active' : '' ?>"
                 title="Klantmodus: inkoopprijzen en marges verbergen" aria-pressed="<?= klantmodus() ? 'true' : 'false' ?>">
-            <i class="bi <?= klantmodus() ? 'bi-eye-slash' : 'bi-eye' ?>"></i><span class="km-label"> Klantmodus</span>
+            <i class="bi <?= klantmodus() ? 'bi-eye-slash' : 'bi-eye' ?>"></i><span class="km-label visually-hidden"> Klantmodus</span>
         </button>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav"><span class="navbar-toggler-icon"></span></button>
-        <div class="collapse navbar-collapse" id="nav">
-            <ul class="navbar-nav me-auto">
-                <li class="nav-item"><a class="nav-link <?= url_is('/') ? 'active' : '' ?>" href="<?= site_url('/') ?>">Dashboard</a></li>
-                <?php if (user_can('customers.view')) : ?>
-                <li class="nav-item"><a class="nav-link <?= url_is('klanten*') ? 'active' : '' ?>" href="<?= site_url('klanten') ?>">Klanten</a></li>
-                <?php endif ?>
-                <?php if (user_can('billing.view')) : ?>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle <?= url_is('offertes*') || url_is('projecten*') || url_is('producten*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Projecten</a>
-                    <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" href="<?= site_url('projecten') ?>">Projecten</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('offertes') ?>">Offertes</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('producten') ?>">Producten</a></li>
-                    </ul>
-                </li>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle <?= url_is('facturen*') || url_is('inkoop*') || url_is('bank*') || url_is('boekhouding*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Facturen</a>
-                    <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" href="<?= site_url('facturen') ?>"><i class="bi bi-receipt"></i> Verkoopfacturen</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('facturen/uren') ?>"><i class="bi bi-clock"></i> Uren factureren</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('facturatie') ?>"><i class="bi bi-arrow-repeat"></i> Abonnementen factureren</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="<?= site_url('inkoop') ?>"><i class="bi bi-box-seam"></i> Inkoop</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('bank') ?>"><i class="bi bi-bank"></i> Bank</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('boekhouding') ?>"><i class="bi bi-journal-text"></i> Boekhouding</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('boekhouding/btw') ?>"><i class="bi bi-percent"></i> Btw-aangifte</a></li>
-                        <?php if (user_can('billing.manage')) : ?><li><a class="dropdown-item" href="<?= site_url('facturen/instellingen') ?>"><i class="bi bi-gear"></i> Instellingen</a></li><?php endif ?>
-                    </ul>
-                </li>
-                <li class="nav-item"><a class="nav-link <?= url_is('taken*') ? 'active' : '' ?>" href="<?= site_url('taken') ?>">Taken</a></li>
-                <?php if (user_can('hours.manage')) : ?><li class="nav-item"><a class="nav-link <?= url_is('uren*') ? 'active' : '' ?>" href="<?= site_url('uren') ?>">Uren</a></li><?php endif ?>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle <?= url_is('abonnementen*') || url_is('domeinen*') || url_is('dsd*') || url_is('facturatie*') || url_is('diensten*') || url_is('kostprijzen*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Abonnementen</a>
-                    <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" href="<?= site_url('abonnementen') ?>">Abonnementen</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('domeinen') ?>">Domeinen</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('dsd') ?>">Licenties (DSD)</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('facturatie') ?>">Facturatie</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="<?= site_url('diensten') ?>">Diensten</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('kostprijzen') ?>">Kostprijzen</a></li>
-                    </ul>
-                </li>
-                <?php endif ?>
-                <?php if (user_can('vault.view')) : ?>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle <?= url_is('apparaten*') || url_is('netwerk*') || url_is('scan*') || url_is('inkoopfacturen*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Apparaten</a>
-                    <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" href="<?= site_url('apparaten') ?>"><i class="bi bi-hdd-network"></i> Apparaten &amp; wachtwoorden</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('netwerk') ?>"><i class="bi bi-wifi"></i> Netwerk (UniFi/UISP)</a></li>
-                        <?php if (user_can('vault.manage')) : ?><li><a class="dropdown-item" href="<?= site_url('scan') ?>"><i class="bi bi-upc-scan"></i> Doosscan</a></li><?php endif ?>
-                        <li><a class="dropdown-item" href="<?= site_url('inkoopfacturen') ?>"><i class="bi bi-receipt"></i> Inkoopfacturen</a></li>
-                    </ul>
-                </li>
-                <?php endif ?>
-                <?php if (user_can('users.manage') || user_can('settings.manage')) : ?>
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle <?= url_is('beheer*') ? 'active' : '' ?>" href="#" data-bs-toggle="dropdown">Beheer</a>
-                    <ul class="dropdown-menu">
-                        <?php if (user_can('users.manage')) : ?>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/gebruikers') ?>">Gebruikers</a></li>
-                        <?php endif ?>
-                        <?php if (user_can('settings.manage')) : ?>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/moneybird') ?>">Moneybird</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/mail') ?>">E-mail</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/netwerk') ?>">Netwerk (UniFi &amp; UISP)</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/onderhoud') ?>"><i class="bi bi-tools"></i> Onderhoud</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/uren') ?>">Uren &amp; kilometers</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/kluislog') ?>">Kluislogboek</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('beheer/diagnose') ?>">Diagnose</a></li>
-                        <?php endif ?>
-                    </ul>
-                </li>
-                <?php endif ?>
-            </ul>
-            <?php if (user_can('customers.view')) : ?>
-            <form class="d-flex me-lg-3 my-2 my-lg-0" action="<?= site_url('zoeken') ?>" method="get" role="search">
-                <input class="form-control form-control-sm" type="search" name="q" placeholder="Zoek klant, IP, apparaat…" value="<?= esc(service('request')->getGet('q') ?? '') ?>">
-            </form>
-            <?php endif ?>
-            <ul class="navbar-nav">
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><i class="bi bi-person-circle"></i> <?= esc(auth()->user()->username ?: auth()->user()->email) ?></a>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><a class="dropdown-item" href="<?= site_url('account') ?>">Wachtwoord wijzigen</a></li>
-                        <li><a class="dropdown-item" href="<?= site_url('logout') ?>">Uitloggen</a></li>
-                    </ul>
-                </li>
+        <div class="dropdown">
+            <button class="o-avatar" type="button" data-bs-toggle="dropdown" aria-label="Account <?= esc($uname, 'attr') ?>" title="<?= esc($uname, 'attr') ?>"><?= esc(mb_strtoupper(mb_substr($uname, 0, 1))) ?></button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><span class="dropdown-item-text small text-muted"><?= esc($uname) ?></span></li>
+                <li><a class="dropdown-item" href="<?= site_url('account') ?>"><i class="bi bi-key"></i> Wachtwoord wijzigen</a></li>
+                <li><a class="dropdown-item" href="<?= site_url('logout') ?>"><i class="bi bi-box-arrow-right"></i> Uitloggen</a></li>
             </ul>
         </div>
     </div>
-</nav>
+</header>
+<div class="o-home" id="o-home" hidden>
+    <div class="o-home-inner">
+        <div class="o-home-top">
+            <img src="<?= base_url('img/logo.png') ?>" alt="bongersonline" class="o-home-logo">
+            <button type="button" class="o-icon-btn" id="o-home-close" aria-label="Sluiten"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <?php if (user_can('customers.view')) : ?>
+        <form class="o-home-search" action="<?= site_url('zoeken') ?>" method="get" role="search">
+            <i class="bi bi-search"></i><input type="search" name="q" placeholder="Zoek klant, IP, apparaat…" aria-label="Zoeken">
+        </form>
+        <?php endif ?>
+        <div class="o-home-grid">
+            <?php foreach ($apps as $k => $a) : ?>
+            <a href="<?= site_url($a['url']) ?>" class="o-app <?= $k === $appKey ? 'current' : '' ?>">
+                <span class="o-app-icon" style="--app:<?= $a['color'] ?>"><i class="bi <?= $a['icon'] ?>"></i></span>
+                <span class="o-app-name"><?= esc($a['label']) ?></span>
+            </a>
+            <?php endforeach ?>
+        </div>
+    </div>
+</div>
+<div class="o-cp" id="o-cp-bar" hidden><div class="o-cp-inner" id="o-cp"></div></div>
 <?php endif ?>
-<main class="container-fluid kb-main py-4">
+<main class="container-fluid kb-main py-3" id="o-main">
     <?php if ($msg = session()->getFlashdata('message')) : ?>
         <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle"></i> <?= esc($msg) ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
     <?php endif ?>

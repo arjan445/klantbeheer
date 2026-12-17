@@ -34,6 +34,35 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
     </div>
 </div>
 
+<?php
+$openSum = 0.0;
+foreach ($custInvoices ?? [] as $ci) {
+    if ($ci['status'] === 'open') {
+        $openSum += \App\Libraries\Invoices::openAmount($ci);
+    }
+}
+$stats = [];
+if (isset($devices)) {
+    $stats[] = ['bi-hdd-network', count($devices), 'Apparaten', '#t-devices', null];
+}
+if (isset($subscriptions)) {
+    $stats[] = ['bi-arrow-repeat', count(array_filter($subscriptions, static fn ($s) => $s['status'] === 'active')), 'Abonnementen', '#t-subs', null];
+    $stats[] = ['bi-globe', count($domains), 'Domeinen', '#t-domains', null];
+}
+if (isset($projects)) {
+    $stats[] = ['bi-kanban', count(array_filter($projects, static fn ($x) => in_array($x['status'], ['offerte', 'lopend', 'opgeleverd'], true))), 'Lopende projecten', null, '#k-projects'];
+}
+if (isset($custInvoices)) {
+    $stats[] = ['bi-receipt', euro($openSum), 'Openstaand', null, '#k-invoices'];
+}
+$stats[] = ['bi-check2-square', count($todos), 'Open taken', null, '#k-todos'];
+?>
+<div class="o-stats mb-3">
+    <?php foreach ($stats as [$icon, $val, $label, $tab, $anchor]) : ?>
+    <a class="o-stat" href="<?= $anchor ?: '#' ?>"<?= $tab ? ' data-open-tab="' . $tab . '"' : '' ?>><i class="bi <?= $icon ?>"></i><span><span class="o-stat-val d-block"><?= is_int($val) ? $val : esc($val) ?></span><span class="o-stat-lbl"><?= $label ?></span></span></a>
+    <?php endforeach ?>
+</div>
+
 <div class="row g-3 mb-3">
     <div class="col-md-4"><div class="card h-100"><div class="card-body small">
         <?php if ($c['contact_name']) : ?><div><i class="bi bi-person"></i> <?= esc($c['contact_name']) ?></div><?php endif ?>
@@ -197,8 +226,8 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
 </div></div>
 <?php endif ?>
 
-<?php if (isset($custInvoices)) : $openSum = 0.0; foreach ($custInvoices as $ci) { if ($ci['status'] === 'open') { $openSum += \App\Libraries\Invoices::openAmount($ci); } } ?>
-<div class="card mt-3">
+<?php if (isset($custInvoices)) : ?>
+<div class="card mt-3" id="k-invoices">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-receipt"></i> Facturen<?= $openSum > 0.004 ? ' <span class="badge text-bg-primary">' . euro($openSum) . ' open</span>' : '' ?></span>
         <?php if (user_can('billing.manage')) : ?><a href="<?= site_url('facturen/nieuw?klant=' . $c['id']) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Factuur</a><?php endif ?>
@@ -219,7 +248,7 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
 <?php endif ?>
 
 <?php if (isset($projects)) : ?>
-<div class="card mt-3">
+<div class="card mt-3" id="k-projects">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-kanban"></i> Projecten</span>
         <?php if (user_can('billing.manage')) : ?><a href="<?= site_url('projecten/nieuw?klant=' . $c['id']) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Project</a><?php endif ?>
@@ -260,7 +289,7 @@ $netSites  = Network::topoSites($network['sites'] ?? []);
 </div>
 <?php endif ?>
 
-<div class="card mt-3">
+<div class="card mt-3" id="k-todos">
     <div class="card-header"><i class="bi bi-check2-square"></i> Taken</div>
     <div class="card-body">
         <?= view('todos/_quickadd', ['customerId' => $c['id']]) ?>
