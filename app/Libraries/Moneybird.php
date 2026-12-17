@@ -321,7 +321,8 @@ class Moneybird
 
     public function purchaseUrl(string $type, string $id): string
     {
-        return 'https://moneybird.com/' . rawurlencode($this->administrationId) . '/documents/' . ($type === 'receipt' ? 'receipts' : 'purchase_invoices') . '/' . rawurlencode($id);
+        // De webapp opent elk document (factuur of bon) op /documents/<id>; /documents/purchase_invoices/ is alleen de API
+        return 'https://moneybird.com/' . rawurlencode($this->administrationId) . '/documents/' . rawurlencode($id);
     }
 
     /** Uren aanmaken of bijwerken; geeft het Moneybird-id terug */
