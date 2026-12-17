@@ -154,6 +154,11 @@ $tabs = ($own ? ['postvak' => 'Postvak'] : []) + ['koppelen' => 'Materiaal koppe
         <span class="ms-auto small text-muted"><?= count($docs) ?> documenten · <?= euro(array_sum(array_column($docs, 'total_excl'))) ?> excl. btw</span>
     </div>
     <?php if ($docs === []) : ?><div class="text-muted">Geen inkoop in deze maand.</div><?php endif ?>
+    <?php if ($docs !== [] && $projects !== []) : ?>
+    <form method="post" action="<?= site_url('inkoop/koppelen') ?>" id="pd-all"><?= csrf_field() ?>
+    <input type="hidden" name="mode" value="alles"><input type="hidden" name="return" value="<?= site_url('inkoop?tab=alles&maand=' . $month) ?>">
+    <p class="small text-muted mb-2">Kies per regel het project, ook voor regels die niet op een materiaal-grootboek staan. Twee dezelfde artikelen voor twee projecten? Zet elke regel op zijn eigen project.</p>
+    <?php endif ?>
     <?php foreach ($docs as $d) : ?>
     <div class="pd-doc">
         <div class="d-flex justify-content-between flex-wrap gap-2">
@@ -168,11 +173,16 @@ $tabs = ($own ? ['postvak' => 'Postvak'] : []) + ['koppelen' => 'Materiaal koppe
             <span><?= esc($l['description'] ?: '—') ?> <span class="text-muted">· <?= esc($l['ledger_name']) ?></span>
                 <?php if ($l['project_id']) : ?><a href="<?= site_url('projecten/' . $l['project_id'] . '#inkoop') ?>" class="badge text-bg-primary text-decoration-none"><?= esc($l['project_number']) ?></a>
                 <?php elseif ($k === 'materiaal') : ?><span class="badge text-bg-warning">geen project</span><?php endif ?></span>
-            <span class="text-nowrap"><?= euro($l['total_excl']) ?></span>
+            <span class="d-flex align-items-center gap-2 text-nowrap"><?php if ($projects !== []) : ?><input type="hidden" name="orig[<?= (int) $l['id'] ?>]" value="<?= (int) $l['project_id'] ?>"><span class="pd-proj"><?= $projectSelect('line[' . (int) $l['id'] . ']', $l['project_id'] ? (int) $l['project_id'] : null) ?></span><?php endif ?><?= euro($l['total_excl']) ?></span>
         </div>
         <?php endforeach ?>
     </div>
     <?php endforeach ?>
+    <?php if ($docs !== [] && $projects !== []) : ?>
+    <div class="pd-save"><button class="btn btn-primary"><i class="bi bi-check-lg"></i> Projecten opslaan</button></div>
+    </form>
+    <style>.pd-proj .form-select{width:13rem;padding-top:.1rem;padding-bottom:.1rem}.pd-line{align-items:center;padding:.2rem 0}.pd-save{position:sticky;bottom:0;background:var(--bs-body-bg);padding:.6rem 0;border-top:1px solid var(--bs-border-color);margin-top:.5rem}</style>
+    <?php endif ?>
 
 <?php else : ?>
     <p class="small text-muted"><?= $own ? 'Dit zijn de grootboeken uit Moneybird. Je eigen rekeningschema beheer je bij <a href="' . site_url('inkoop/instellingen#rekeningen') . '">Instellingen</a>. ' : '' ?>Bepaal per grootboek wat het is. Alleen <strong>materiaal</strong> moet op een project; kleinmateriaal (schroeven, tie-wraps …) en overige kosten niet. Grootboeken die je niet instelt worden geraden op naam (<span class="text-muted fst-italic">cursief</span>).</p>

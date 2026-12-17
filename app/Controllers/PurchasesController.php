@@ -71,8 +71,20 @@ class PurchasesController extends BaseController
     {
         $set   = 0;
         $valid = array_flip(array_map('intval', array_column(model(ProjectModel::class)->select('id')->findAll(), 'id')));
+        // "Alle inkoop": elke regel staat in het formulier; alleen gewijzigde regels opslaan, leeg = van het project halen
+        $all  = $this->request->getPost('mode') === 'alles';
+        $orig = (array) $this->request->getPost('orig');
         foreach ((array) $this->request->getPost('line') as $lineId => $projectId) {
             $projectId = (int) $projectId;
+            if ($all) {
+                if (! array_key_exists($lineId, $orig) || (int) $orig[$lineId] === $projectId || ($projectId !== 0 && ! isset($valid[$projectId]))) {
+                    continue;
+                }
+                model(PurchaseDocLineModel::class)->update((int) $lineId, ['project_id' => $projectId ?: null, 'project_set_by' => 'hand']);
+                $set++;
+
+                continue;
+            }
             if ($projectId === 0 || ! isset($valid[$projectId])) {
                 continue;
             }
@@ -80,8 +92,9 @@ class PurchasesController extends BaseController
             $set++;
         }
         $back = (string) $this->request->getPost('return');
+        $msg  = $all ? ($set ? $set . ' inkoopregels aangepast.' : 'Niets gewijzigd.') : $set . ' inkoopregels op een project geboekt.';
 
-        return $this->back($set . ' inkoopregels op een project geboekt.', 'message', str_starts_with($back, site_url()) ? $back : site_url('inkoop'));
+        return $this->back($msg, 'message', str_starts_with($back, site_url()) ? $back : site_url('inkoop'));
     }
 
     public function ledgers()
