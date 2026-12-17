@@ -164,6 +164,7 @@ $routes->group('inkoop', ['filter' => 'can:billing.view'], static function ($rou
     $routes->get('/', [\App\Controllers\PurchasesController::class, 'index']);
     $routes->post('ophalen', [\App\Controllers\PurchasesController::class, 'import'], ['filter' => 'can:billing.manage']);
     $routes->post('koppelen', [\App\Controllers\PurchasesController::class, 'assign'], ['filter' => 'can:billing.manage']);
+    $routes->match(['GET', 'POST'], 'regel/(:num)/verdelen', [\App\Controllers\PurchasesController::class, 'split/$1'], ['filter' => 'can:billing.manage']);
     $routes->post('grootboeken', [\App\Controllers\PurchasesController::class, 'ledgers'], ['filter' => 'can:billing.manage']);
     $d = \App\Controllers\PurchaseDocsController::class;
     $m = ['filter' => 'can:billing.manage'];

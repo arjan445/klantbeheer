@@ -238,6 +238,90 @@ class Purchases
      *
      * @return list<array>
      */
+    public static function splitsReady(): bool
+    {
+        return db_connect()->tableExists('purchase_line_splits');
+    }
+
+    /** Verdelingen per regel: regel-ID => lijst [project_id, quantity, amount, project_number, project_title] */
+    public static function splitsFor(array $lineIds): array
+    {
+        $lineIds = array_values(array_filter(array_map('intval', $lineIds)));
+        if ($lineIds === [] || ! self::splitsReady()) {
+            return [];
+        }
+        $out = [];
+        foreach (model(\App\Models\PurchaseLineSplitModel::class)->select('purchase_line_splits.*, projects.number AS project_number, projects.title AS project_title')
+            ->join('projects', 'projects.id = purchase_line_splits.project_id', 'left')
+            ->whereIn('line_id', $lineIds)->orderBy('purchase_line_splits.id')->findAll() as $s) {
+            $out[(int) $s['line_id']][] = $s;
+        }
+
+        return $out;
+    }
+
+    public static function clearSplits(array $lineIds): void
+    {
+        $lineIds = array_values(array_filter(array_map('intval', $lineIds)));
+        if ($lineIds !== [] && self::splitsReady()) {
+            model(\App\Models\PurchaseLineSplitModel::class)->whereIn('line_id', $lineIds)->delete();
+        }
+    }
+
+    /**
+     * Regel verdelen. $parts = lijst [project_id, quantity|null, amount]. Leeg = verdeling weghalen.
+     * Geeft een foutmelding terug, of null als het gelukt is.
+     */
+    public static function saveSplits(array $line, array $parts, array $validProjects): ?string
+    {
+        $total = round((float) $line['total_excl'], 2);
+        $sum   = 0.0;
+        $rows  = [];
+        foreach ($parts as $p) {
+            $pid = (int) ($p['project_id'] ?? 0);
+            $amt = round((float) str_replace(',', '.', (string) ($p['amount'] ?? '0')), 2);
+            $qty = trim(str_replace(',', '.', (string) ($p['quantity'] ?? '')));
+            if ($pid === 0 && $amt == 0.0) {
+                continue; // lege rij
+            }
+            if ($pid === 0 || ! isset($validProjects[$pid])) {
+                return 'Kies bij elk deel een project.';
+            }
+            if (($total >= 0 && $amt <= 0) || ($total < 0 && $amt >= 0)) {
+                return 'Elk deel moet een bedrag hebben.';
+            }
+            $sum += $amt;
+            $rows[] = ['line_id' => (int) $line['id'], 'project_id' => $pid, 'quantity' => is_numeric($qty) ? (float) $qty : null, 'amount' => $amt];
+        }
+        if (abs($sum) > abs($total) + 0.01) {
+            return 'De delen zijn samen ' . euro($sum) . ', meer dan de regel (' . euro($total) . ').';
+        }
+        $db = db_connect();
+        $db->transStart();
+        self::clearSplits([(int) $line['id']]);
+        foreach ($rows as $r) {
+            model(\App\Models\PurchaseLineSplitModel::class)->insert($r);
+        }
+        // De regel zelf staat dan niet meer op één project (rechtstreeks, zodat de model-events de delen laten staan)
+        $db->table('purchase_doc_lines')->where('id', (int) $line['id'])
+            ->update(['project_id' => null, 'project_set_by' => $rows ? 'verdeeld' : null, 'updated_at' => date('Y-m-d H:i:s')]);
+        $db->transComplete();
+
+        return null;
+    }
+
+    /** Totaal van de verdeelde delen per project (alleen van regels die nog bestaan) */
+    public static function splitTotal(int $projectId): float
+    {
+        if (! self::splitsReady()) {
+            return 0.0;
+        }
+
+        return (float) (model(\App\Models\PurchaseLineSplitModel::class)->selectSum('purchase_line_splits.amount', 's')
+            ->join('purchase_doc_lines l', 'l.id = purchase_line_splits.line_id')
+            ->where('purchase_line_splits.project_id', $projectId)->first()['s'] ?? 0);
+    }
+
     public static function unassignedMaterial(int $limit = 300): array
     {
         $rows = model(PurchaseDocLineModel::class)
@@ -249,6 +333,14 @@ class Purchases
         }
         $rows = $rows->orderBy('d.date', 'DESC')->findAll(2000);
 
-        return array_slice(array_values(array_filter($rows, static fn ($l) => self::kindOf($l['ledger_id'], $l['ledger_name']) === 'materiaal')), 0, $limit);
+        $rows   = array_values(array_filter($rows, static fn ($l) => self::kindOf($l['ledger_id'], $l['ledger_name']) === 'materiaal'));
+        $splits = self::splitsFor(array_column($rows, 'id'));
+        $rows   = array_filter(array_map(static function ($l) use ($splits) {
+            $l['split_sum'] = round(array_sum(array_column($splits[(int) $l['id']] ?? [], 'amount')), 2);
+
+            return $l;
+        }, $rows), static fn ($l) => abs((float) $l['total_excl']) - abs($l['split_sum']) > 0.009); // helemaal verdeeld = klaar
+
+        return array_slice(array_values($rows), 0, $limit);
     }
 }

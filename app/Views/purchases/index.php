@@ -14,6 +14,8 @@
  * @var list<array>                $queue     eigen documenten te controleren
  * @var bool                       $aiSet
  * @var string                     $mailbox
+ * @var array                      $splits    (tab alles) regel-ID => verdeelde delen
+ * @var bool                       $splitsOk  migratie verdelen gedraaid
  */
 use App\Libraries\Purchases;
 
@@ -30,6 +32,8 @@ $projectSelect = static function (string $name, ?int $selected) use ($open, $clo
 
     return $h . '</select>';
 };
+$splitLink = static fn (int $lineId, string $back) => $manage && $splitsOk
+    ? '<a href="' . site_url('inkoop/regel/' . $lineId . '/verdelen?terug=' . urlencode($back)) . '" class="btn btn-sm btn-link text-muted p-0" title="Verdelen over meerdere projecten"><i class="bi bi-diagram-2"></i></a>' : '';
 $mbLink = static fn (array $d, ?string $kind, ?string $ext) => $d['source'] === 'moneybird' && $mb->configured()
     ? ' <a href="' . esc($mb->purchaseUrl($kind, $ext), 'attr') . '" target="_blank" rel="noopener" title="Openen in Moneybird"><i class="bi bi-box-arrow-up-right"></i></a>' : '';
 $tabs = ($own ? ['postvak' => 'Postvak'] : []) + ['koppelen' => 'Materiaal koppelen', 'alles' => 'Alle inkoop', 'grootboeken' => 'Grootboeken Moneybird'];
@@ -126,7 +130,7 @@ $tabs = ($own ? ['postvak' => 'Postvak'] : []) + ['koppelen' => 'Materiaal koppe
     <?php else : ?>
     <form method="post" action="<?= site_url('inkoop/koppelen') ?>"><?= csrf_field() ?>
         <input type="hidden" name="return" value="<?= esc(current_url() . '?tab=koppelen', 'attr') ?>">
-        <p class="small text-muted">Regels op een grootboek voor materiaal, nog zonder project. <span class="badge text-bg-info">voorstel</span> = gevonden in een offerte van dat project; controleer en sla op.</p>
+        <p class="small text-muted">Regels op een grootboek voor materiaal, nog zonder project. <span class="badge text-bg-info">voorstel</span> = gevonden in een offerte van dat project; controleer en sla op. Hoort een regel bij meerdere projecten (bijv. 2 switches voor twee klanten)? Klik op <i class="bi bi-diagram-2"></i> om hem te verdelen.</p>
         <div class="table-responsive"><table class="table table-sm align-middle">
             <thead><tr><th>Datum</th><th>Leverancier</th><th>Omschrijving</th><th class="text-end">Bedrag</th><th style="min-width:260px">Project</th></tr></thead>
             <tbody>
@@ -135,8 +139,9 @@ $tabs = ($own ? ['postvak' => 'Postvak'] : []) + ['koppelen' => 'Materiaal koppe
                 <td class="small text-nowrap"><?= $l['date'] ? datum($l['date']) : '' ?></td>
                 <td class="small"><?= esc($l['supplier_name']) ?><?= $mbLink($l, $l['doc_kind'], $l['doc_ext']) ?><?= $l['reference'] ? '<div class="text-muted">' . esc($l['reference']) . '</div>' : '' ?></td>
                 <td class="small"><?= esc($l['description']) ?><div class="text-muted"><?= esc($l['ledger_name']) ?></div></td>
-                <td class="text-end text-nowrap"><?= euro($l['total_excl']) ?></td>
-                <td><?= $projectSelect('line[' . (int) $l['id'] . ']', $s['project_id'] ?? null) ?>
+                <td class="text-end text-nowrap"><?= euro($l['total_excl']) ?><?php if (($l['split_sum'] ?? 0) != 0) : ?><div class="small text-warning-emphasis">nog <?= euro((float) $l['total_excl'] - $l['split_sum']) ?> te verdelen</div><?php endif ?></td>
+                <td><?php if (($l['split_sum'] ?? 0) != 0) : ?><a href="<?= site_url('inkoop/regel/' . $l['id'] . '/verdelen?terug=' . urlencode(site_url('inkoop?tab=koppelen'))) ?>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-diagram-2"></i> Verdeling afmaken</a><?php else : ?>
+                    <div class="d-flex align-items-center gap-2"><?= $projectSelect('line[' . (int) $l['id'] . ']', $s['project_id'] ?? null) ?><?= $splitLink((int) $l['id'], site_url('inkoop?tab=koppelen')) ?></div><?php endif ?>
                     <?php if ($s) : ?><span class="badge text-bg-info mt-1"><?= esc($s['why']) ?></span><?php endif ?></td>
             </tr>
             <?php endforeach ?>
@@ -157,7 +162,7 @@ $tabs = ($own ? ['postvak' => 'Postvak'] : []) + ['koppelen' => 'Materiaal koppe
     <?php if ($docs !== [] && $projects !== []) : ?>
     <form method="post" action="<?= site_url('inkoop/koppelen') ?>" id="pd-all"><?= csrf_field() ?>
     <input type="hidden" name="mode" value="alles"><input type="hidden" name="return" value="<?= site_url('inkoop?tab=alles&maand=' . $month) ?>">
-    <p class="small text-muted mb-2">Kies per regel het project, ook voor regels die niet op een materiaal-grootboek staan. Twee dezelfde artikelen voor twee projecten? Zet elke regel op zijn eigen project.</p>
+    <p class="small text-muted mb-2">Kies per regel het project, ook voor regels die niet op een materiaal-grootboek staan. Hoort één regel bij meerdere projecten (bijv. 2 switches)? Klik op <i class="bi bi-diagram-2"></i> om hem te verdelen.</p>
     <?php endif ?>
     <?php foreach ($docs as $d) : ?>
     <div class="pd-doc">
@@ -168,12 +173,14 @@ $tabs = ($own ? ['postvak' => 'Postvak'] : []) + ['koppelen' => 'Materiaal koppe
                 <span class="small text-muted"> · <?= datum($d['date']) ?><?= $d['reference'] ? ' · ' . esc($d['reference']) : '' ?> · <?= $d['kind'] === 'receipt' ? 'bonnetje' : 'factuur' ?></span></div>
             <div class="text-nowrap"><?= euro($d['total_excl']) ?> <span class="small text-muted">excl.</span></div>
         </div>
-        <?php foreach ($byDoc[(int) $d['id']] ?? [] as $l) : $k = Purchases::kindOf($l['ledger_id'], $l['ledger_name']); ?>
+        <?php foreach ($byDoc[(int) $d['id']] ?? [] as $l) : $k = Purchases::kindOf($l['ledger_id'], $l['ledger_name']); $sp = $splits[(int) $l['id']] ?? []; $back = site_url('inkoop?tab=alles&maand=' . $month); ?>
         <div class="d-flex justify-content-between small pd-line gap-2">
             <span><?= esc($l['description'] ?: '—') ?> <span class="text-muted">· <?= esc($l['ledger_name']) ?></span>
                 <?php if ($l['project_id']) : ?><a href="<?= site_url('projecten/' . $l['project_id'] . '#inkoop') ?>" class="badge text-bg-primary text-decoration-none"><?= esc($l['project_number']) ?></a>
-                <?php elseif ($k === 'materiaal') : ?><span class="badge text-bg-warning">geen project</span><?php endif ?></span>
-            <span class="d-flex align-items-center gap-2 text-nowrap"><?php if ($projects !== []) : ?><input type="hidden" name="orig[<?= (int) $l['id'] ?>]" value="<?= (int) $l['project_id'] ?>"><span class="pd-proj"><?= $projectSelect('line[' . (int) $l['id'] . ']', $l['project_id'] ? (int) $l['project_id'] : null) ?></span><?php endif ?><?= euro($l['total_excl']) ?></span>
+                <?php elseif ($sp === [] && $k === 'materiaal') : ?><span class="badge text-bg-warning">geen project</span><?php endif ?>
+                <?php foreach ($sp as $s) : ?><a href="<?= site_url('projecten/' . $s['project_id'] . '#inkoop') ?>" class="badge text-bg-primary text-decoration-none" title="<?= esc($s['project_title'] ?? '', 'attr') ?>"><?= esc($s['project_number'] ?? '?') ?> · <?= euro($s['amount']) ?></a> <?php endforeach ?>
+                <?php $rest = round((float) $l['total_excl'] - array_sum(array_column($sp, 'amount')), 2); if ($sp !== [] && abs($rest) >= 0.01) : ?><span class="badge text-bg-warning"><?= euro($rest) ?> zonder project</span><?php endif ?></span>
+            <span class="d-flex align-items-center gap-2 text-nowrap"><?php if ($sp !== []) : ?><a href="<?= site_url('inkoop/regel/' . $l['id'] . '/verdelen?terug=' . urlencode($back)) ?>" class="small"><i class="bi bi-diagram-2"></i> verdeeld · wijzigen</a><?php elseif ($projects !== []) : ?><input type="hidden" name="orig[<?= (int) $l['id'] ?>]" value="<?= (int) $l['project_id'] ?>"><span class="pd-proj"><?= $projectSelect('line[' . (int) $l['id'] . ']', $l['project_id'] ? (int) $l['project_id'] : null) ?></span><?= $splitLink((int) $l['id'], $back) ?><?php endif ?><?= euro($l['total_excl']) ?></span>
         </div>
         <?php endforeach ?>
     </div>
