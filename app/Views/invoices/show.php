@@ -28,6 +28,8 @@ foreach ($items as $i) {
     }
 }
 ?>
+<?= view('templates/_statusbar', ['stages' => ['concept' => 'Concept', 'open' => $isCredit ? 'Definitief' : ($late ? 'Te laat' : 'Open'), 'betaald' => $isCredit ? 'Verrekend' : 'Betaald'],
+    'current' => $inv['status'], 'bad' => ['oninbaar' => 'Oninbaar'], 'danger' => $late]) ?>
 <a href="<?= site_url($project ? 'projecten/' . $project['id'] : 'facturen') ?>" class="small text-muted"><i class="bi bi-arrow-left"></i> <?= $project ? 'Project ' . esc($project['number']) : 'Facturen' ?></a>
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
