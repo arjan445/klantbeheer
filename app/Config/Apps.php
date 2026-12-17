@@ -22,7 +22,7 @@ class Apps
             'facturatie' => ['label' => 'Facturatie', 'icon' => 'bi-receipt', 'color' => '#F4A261', 'url' => 'facturen', 'perm' => 'billing.view', 'match' => ['facturen', 'facturatie'],
                 'menu' => [['Facturen', 'facturen', null], ['Uren factureren', 'facturen/uren', null], ['Abonnementen factureren', 'facturatie', null], ['Instellingen', 'facturen/instellingen', 'billing.manage']]],
             'inkoop' => ['label' => 'Inkoop', 'icon' => 'bi-box-seam', 'color' => '#6C8EBF', 'url' => 'inkoop', 'perm' => 'billing.view', 'match' => ['inkoop'],
-                'menu' => [['Postvak', 'inkoop', null], ['Alle inkoop', 'inkoop?tab=alles', null], ['Instellingen', 'inkoop/instellingen', 'billing.manage']]],
+                'menu' => [['Postvak', 'inkoop', null], ['Materiaal koppelen', 'inkoop?tab=koppelen', null], ['Alle inkoop', 'inkoop?tab=alles', null], ['Instellingen', 'inkoop/instellingen', 'billing.manage']]],
             'bank' => ['label' => 'Bank', 'icon' => 'bi-bank', 'color' => '#2A9D8F', 'url' => 'bank', 'perm' => 'billing.view', 'match' => ['bank'],
                 'menu' => [['Mutaties', 'bank', null], ['Instellingen', 'bank/instellingen', 'billing.manage']]],
             'boekhouding' => ['label' => 'Boekhouding', 'icon' => 'bi-journal-text', 'color' => '#5E548E', 'url' => 'boekhouding', 'perm' => 'billing.view', 'match' => ['boekhouding'],

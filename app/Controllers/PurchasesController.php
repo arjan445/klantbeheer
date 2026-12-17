@@ -23,6 +23,7 @@ class PurchasesController extends BaseController
             'aiSet' => $own && \App\Libraries\ClaudeAi::configured(), 'mailbox' => (string) Setting::get('purchase.mailbox', '')];
         $lines = Purchases::unassignedMaterial();
         $data['unassigned'] = $lines;
+        $data['splitsOk']   = Purchases::splitsReady();
         $data['suggest']    = $tab === 'koppelen' ? Projects::suggest($lines) : [];
         $data['projects']   = Projects::options();
 
@@ -38,7 +39,11 @@ class PurchasesController extends BaseController
                     $byDoc[(int) $l['doc_id']][] = $l;
                 }
             }
-            $data += ['docs' => $docs, 'byDoc' => $byDoc, 'month' => $month];
+            $lineIds = [];
+            foreach ($byDoc as $ls) {
+                $lineIds = array_merge($lineIds, array_column($ls, 'id'));
+            }
+            $data += ['docs' => $docs, 'byDoc' => $byDoc, 'month' => $month, 'splits' => Purchases::splitsFor($lineIds)];
         }
         if ($tab === 'grootboeken') {
             $ledgers = [];
@@ -95,6 +100,50 @@ class PurchasesController extends BaseController
         $msg  = $all ? ($set ? $set . ' inkoopregels aangepast.' : 'Niets gewijzigd.') : $set . ' inkoopregels op een project geboekt.';
 
         return $this->back($msg, 'message', str_starts_with($back, site_url()) ? $back : site_url('inkoop'));
+    }
+
+    /** Eén inkoopregel over meerdere projecten verdelen */
+    public function split($lineId)
+    {
+        if (! Purchases::splitsReady()) {
+            return $this->back('Draai eerst de database-update (Beheer › Onderhoud).', 'error', site_url('inkoop'));
+        }
+        $line = model(PurchaseDocLineModel::class)->select('purchase_doc_lines.*, d.supplier_name, d.reference, d.date, d.kind AS doc_kind, d.external_id AS doc_ext, d.source')
+            ->join('purchase_docs d', 'd.id = purchase_doc_lines.doc_id')->where('purchase_doc_lines.id', (int) $lineId)->first();
+        if (! $line) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+        $back = (string) ($this->request->getPost('return') ?? $this->request->getGet('terug') ?? '');
+        $back = str_starts_with($back, site_url()) ? $back : site_url('inkoop?tab=alles&maand=' . substr((string) $line['date'], 0, 7));
+
+        if ($this->request->getMethod() === 'POST') {
+            $valid = array_flip(array_map('intval', array_column(model(ProjectModel::class)->select('id')->findAll(), 'id')));
+            $parts = [];
+            if ($this->request->getPost('clear') === null) {
+                foreach ((array) $this->request->getPost('project') as $i => $pid) {
+                    $parts[] = ['project_id' => $pid, 'quantity' => $this->request->getPost('quantity')[$i] ?? null, 'amount' => $this->request->getPost('amount')[$i] ?? 0];
+                }
+            }
+            if ($err = Purchases::saveSplits($line, $parts, $valid)) {
+                return $this->back($err, 'error', current_url());
+            }
+            $n = count(array_filter($parts, static fn ($p) => (int) $p['project_id'] > 0));
+
+            return $this->back($n ? 'Regel verdeeld over ' . $n . ' project' . ($n === 1 ? '' : 'en') . '.' : 'Verdeling weggehaald.', 'message', $back);
+        }
+
+        $splits = Purchases::splitsFor([(int) $line['id']])[(int) $line['id']] ?? [];
+        if ($splits === []) {
+            // Voorstel: per stuk één regel, of anders twee lege delen
+            $qty    = (float) ($line['quantity'] ?? 0);
+            $unit   = $qty > 0 ? (float) $line['total_excl'] / $qty : 0;
+            $first  = $line['project_id'] ? (int) $line['project_id'] : 0;
+            $splits = $qty >= 2 && floor($qty) == $qty
+                ? [['project_id' => $first, 'quantity' => 1, 'amount' => round($unit, 2)], ['project_id' => 0, 'quantity' => $qty - 1, 'amount' => round((float) $line['total_excl'] - round($unit, 2), 2)]]
+                : [['project_id' => $first, 'quantity' => null, 'amount' => (float) $line['total_excl']], ['project_id' => 0, 'quantity' => null, 'amount' => '']];
+        }
+
+        return $this->page('purchases/split', ['line' => $line, 'splits' => $splits, 'projects' => Projects::options(), 'back' => $back, 'mb' => new Moneybird()], 'Regel verdelen');
     }
 
     public function ledgers()

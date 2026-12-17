@@ -342,7 +342,7 @@ class PurchaseIntake
         if ($doc['total_excl'] !== null && abs($sum - (float) $doc['total_excl']) > 0.02) {
             $warn[] = 'De regels (' . euro($sum) . ') tellen niet op tot het totaal excl. btw (' . euro($doc['total_excl']) . ').';
         }
-        $mat = array_filter($lines, static fn ($l) => Purchases::kindOf($l['ledger_id'], $l['ledger_name']) === 'materiaal' && ! $l['project_id']);
+        $mat = array_filter($lines, static fn ($l) => Purchases::kindOf($l['ledger_id'], $l['ledger_name']) === 'materiaal' && ! $l['project_id'] && ($l['project_set_by'] ?? null) !== 'verdeeld');
         if ($mat) {
             $warn[] = count($mat) . ' materiaalregel' . (count($mat) === 1 ? '' : 's') . ' nog zonder project; die staat bij Inkoop › Materiaal koppelen.';
         }

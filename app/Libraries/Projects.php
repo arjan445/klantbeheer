@@ -102,7 +102,8 @@ class Projects
             $minutes += TimeEntryModel::minutes($t);
         }
         $real = ['material' => 0.0, 'hours' => round($minutes / 60, 2), 'laborCost' => 0.0, 'other' => 0.0, 'revenue' => $plan['revenue']];
-        $real['material'] = (float) (model(PurchaseDocLineModel::class)->selectSum('total_excl', 's')->where('project_id', $pid)->first()['s'] ?? 0);
+        $real['material'] = (float) (model(PurchaseDocLineModel::class)->selectSum('total_excl', 's')->where('project_id', $pid)->first()['s'] ?? 0)
+            + Purchases::splitTotal($pid);
         foreach (model(ProjectCostModel::class)->where('project_id', $pid)->findAll() as $c) {
             if ($c['category'] === 'materiaal') {
                 $real['material'] += (float) $c['amount'];

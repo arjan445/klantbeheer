@@ -108,6 +108,17 @@ class ProjectsController extends BaseController
         $lines    = model(PurchaseDocLineModel::class)->select('purchase_doc_lines.*, d.supplier_name, d.reference, d.date, d.kind AS doc_kind, d.external_id AS doc_ext, d.source')
             ->join('purchase_docs d', 'd.id = purchase_doc_lines.doc_id')->where('purchase_doc_lines.project_id', $project['id'])
             ->orderBy('d.date', 'DESC')->findAll();
+        if (\App\Libraries\Purchases::splitsReady()) {
+            foreach (model(\App\Models\PurchaseLineSplitModel::class)->select('purchase_doc_lines.*, purchase_line_splits.amount AS split_amount, purchase_line_splits.quantity AS split_qty, d.supplier_name, d.reference, d.date, d.kind AS doc_kind, d.external_id AS doc_ext, d.source')
+                ->join('purchase_doc_lines', 'purchase_doc_lines.id = purchase_line_splits.line_id')
+                ->join('purchase_docs d', 'd.id = purchase_doc_lines.doc_id')
+                ->where('purchase_line_splits.project_id', $project['id'])->findAll() as $s) {
+                $s['line_total'] = $s['total_excl'];
+                $s['total_excl'] = $s['split_amount'];
+                $lines[]         = $s;
+            }
+            usort($lines, static fn ($a, $b) => strcmp((string) $b['date'], (string) $a['date']));
+        }
 
         return $this->page('projects/show', [
             'project'  => $project,
@@ -161,6 +172,9 @@ class ProjectsController extends BaseController
     {
         $project = $this->findOr404(ProjectModel::class, $id);
         model(PurchaseDocLineModel::class)->where('project_id', $project['id'])->set(['project_id' => null, 'project_set_by' => null])->update((int) $lineId);
+        if (\App\Libraries\Purchases::splitsReady()) {
+            model(\App\Models\PurchaseLineSplitModel::class)->where('line_id', (int) $lineId)->where('project_id', $project['id'])->delete();
+        }
 
         return $this->back('Inkoopregel losgekoppeld.', 'message', site_url('projecten/' . $project['id'] . '#inkoop'));
     }
